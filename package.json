@@ -1,0 +1,57 @@
+{
+  "name": "sdk-ita",
+  "version": "0.1.0",
+  "description": "SDK do ITA para bots externos: comandos, mensagens, mídias, WebSocket e moderação autorizada.",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test test.js",
+    "test:bot": "node __test__/bot.js",
+    "prepublishOnly": "npm test",
+    "pack:check": "npm pack --dry-run --json"
+  },
+  "keywords": [
+    "ita",
+    "sdk-ita",
+    "bot",
+    "bots",
+    "websocket",
+    "chat",
+    "community",
+    "typescript",
+    "nodejs"
+  ],
+  "license": "ISC",
+  "type": "commonjs",
+  "types": "index.d.ts",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@types/node": "^18.19.130",
+    "ws": "^8.23.1"
+  },
+  "homepage": "https://ita.jefferson.app.br/developers/bots/",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "require": "./index.js",
+      "default": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md",
+    "LICENSE",
+    "BOT_GUIDE.md",
+    "AGENTS.md",
+    "llms.txt",
+    "examples/ping.js",
+    "examples/http-send.js"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}

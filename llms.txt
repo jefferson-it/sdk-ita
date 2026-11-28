@@ -1,0 +1,23 @@
+# ITA Developers — Bot API v1 / SDK 0.1.0
+
+> Contrato implementado para bots externos. Consulte o guia completo e os tipos, não o roadmap.
+
+- [Guia completo](https://ita.jefferson.app.br/developers/bots/guide.md)
+- [Tipos TypeScript](https://ita.jefferson.app.br/developers/bots/index.d.ts)
+- [Exemplo Node.js com SDK](https://ita.jefferson.app.br/developers/bots/examples/ping.js)
+- [Exemplo HTTP sem SDK](https://ita.jefferson.app.br/developers/bots/examples/http-send.js)
+
+Base: https://apita.jefferson.app.br/api/bot/v1/
+Eventos: wss://apita.jefferson.app.br/api/bot/v1/events
+Autenticação: Authorization: Bearer; chave via ITA_BOT_API_KEY, nunca URL.
+SDK: CommonJS Node.js 18+, npm install sdk-ita após publicação; antes disso, instalação de cópia local.
+Chat: comunitário público não criptografado, instalação e concessão explícita.
+Permissões: read_messages, send_messages, bot_admin. Posts têm concessão comunitária separada.
+
+onCommand(name, (args, ctx) => ...); onMessage(ctx); onMedia(ctx); onReady; onError; run; close.
+ctx.message.body é texto ou legenda; ctx.message.media opcional, download() retorna Buffer.
+ctx.reply, ctx.replySticker, ctx.replyAudio respondem à mensagem atual.
+Métodos: me, listMessages, sendMessage, downloadMedia, sendSticker, sendAudio, kickMember, listPosts, community.posts.list, postAction.
+Imagens/GIFs comuns recebidos; envio de figurinha/áudio aceita Buffer, Uint8Array, Base64 puro ou Data URL.
+Não inventar sendImage, DM, recebimento de áudio, comandos slash especiais, criação de posts ou outras capacidades não documentadas.
+Não pedir chave real ou automatizar conta humana; moderação deve respeitar autorização e regras.
