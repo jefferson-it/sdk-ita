@@ -1,6 +1,6 @@
 # Desenvolva bots para o ITA
 
-Guia de desenvolvimento e referência técnica do SDK ITA 0.1.0 (Node.js). Use este documento como contrato da implementação atual; não confunda propostas do roadmap com recursos disponíveis. A disponibilidade no servidor depende da versão implantada.
+Guia de desenvolvimento e referência técnica do SDK ITA 0.1.0 (Node.js). Use este documento como contrato da implementação atual; não confunda propostas do roadmap com recursos disponíveis. A disponibilidade no servidor depende da versão implantada. Pacote oficial: [sdk-ita no npm](https://www.npmjs.com/package/sdk-ita).
 
 ## 1. Primeiros passos
 
@@ -20,29 +20,23 @@ O ITA oferece uma API HTTP e eventos WebSocket. Seu bot é um programa externo, 
 1. Entre no ITA e abra Configurações > Meus bots (/settings/bots).
 2. Crie a identidade do bot e guarde a chave secreta mostrada na criação. O ID público do bot não é sua chave.
 3. Em um chat comunitário público não criptografado, o anfitrião adiciona o bot na seção Bots e concede Ler mensagens e Enviar mensagens. Bot-admin é opcional.
-4. Após a publicação, instale o pacote oficial sdk-ita pelo npm. Enquanto não estiver disponível, obtenha uma cópia local com o mantenedor.
+4. Instale o pacote oficial [sdk-ita](https://www.npmjs.com/package/sdk-ita) pelo npm.
 5. Execute seu programa com o SDK instalado. Para utilizar a API sem o SDK, consulte a referência HTTP abaixo.
 
 São quatro vagas por conta: primeira criação gratuita, segunda vaga 20 Rubis, terceira 25 e quarta 30. Se você já criou um bot antes e a primeira vaga ficar disponível após transferência, uma nova criação nessa vaga custa 10 Rubis. Criações antigas não são reembolsadas automaticamente. Pagamentos vão integralmente à Tesouraria ITA. Desativar um bot não libera vaga.
 
 ### Instale o SDK
 
-Após a publicação no npm:
-
-```bash
-npm install sdk-ita
-```
-
-Alternativa para desenvolvimento local, antes da publicação:
-
-Exemplo de estrutura: sua pasta projeto-bot contém bot.js, package.json e node_modules; a pasta sdk-ita está ao lado.
+Em um novo projeto Node.js:
 
 ```bash
 mkdir projeto-bot
 cd projeto-bot
 npm init -y
-npm install ../sdk-ita
+npm install sdk-ita
 ```
+
+Se você já tem um projeto Node.js, basta executar `npm install sdk-ita`.
 
 ### Seu primeiro bot
 

@@ -13,3 +13,10 @@ O pacote sdk-ita é público, sem escopo, e usa versionamento semântico. A vers
 A lista files de package.json controla a inclusão de arquivos. Testes internos, credenciais, node_modules, configurações locais e este guia de publicação não integram o pacote publicado. O script prepublishOnly executa os testes. Para novas versões, atualize a documentação, aplique npm version patch/minor/major conforme o contrato e repita as verificações. Não reutilize uma versão já publicada.
 
 Não invente URL de repositório: adicione repository e bugs quando o repositório remoto real for criado.
+
+
+## Aprovação de uma publicação em staging
+
+Se a página npm já existe mas `npm view sdk-ita version` retorna `0.0.0-stage`, a versão funcional ainda não foi publicada. Consulte `npm stage list sdk-ita`, revise a versão pendente e aprove pelo painel Staged Packages do npm ou com `npm stage approve <stage-id>`. A aprovação exige 2FA. O README publicado corresponde ao conteúdo empacotado na versão aprovada; mudanças locais posteriores exigem uma nova versão ou um novo staging, conforme o estado da versão.
+
+Referência: https://docs.npmjs.com/staged-publishing/

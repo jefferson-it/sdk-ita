@@ -1,40 +1,79 @@
 # SDK ITA — bots
 
+[![npm](https://img.shields.io/npm/v/sdk-ita)](https://www.npmjs.com/package/sdk-ita) [![Licença ISC](https://img.shields.io/badge/license-ISC-blue)](LICENSE)
+
+[Pacote oficial no npm](https://www.npmjs.com/package/sdk-ita) · [ITA Developers](https://ita.jefferson.app.br/developers/bots/)
+
 **[Documentação completa](BOT_GUIDE.md)** · [Exemplo ping.js](examples/ping.js) · [Exemplo HTTP](examples/http-send.js) · [Tipos](index.d.ts) · [Índice para IA](llms.txt) · [Portal oficial](https://ita.jefferson.app.br/developers/bots/) · [Markdown para IA](https://ita.jefferson.app.br/developers/bots/guide.md)
 
 SDK para Node.js 18+ (CommonJS, com tipos TypeScript). O código do bot roda no ambiente do desenvolvedor, nunca no ITA.
 
 ## Instalação
 
-Após a primeira publicação no registro público:
+O pacote oficial é [sdk-ita](https://www.npmjs.com/package/sdk-ita). O contrato deste README corresponde à versão 0.1.0.
 
 ```bash
 npm install sdk-ita
 ```
 
-Se estiver trabalhando antes da publicação, instale uma cópia local: `npm install ../sdk-ita`. Também é possível instalar um arquivo gerado por `npm pack`.
+## Comece em poucos minutos
 
-Configure `ITA_BOT_API_KEY` no ambiente; consulte `.env.example` no repositório de desenvolvimento. Nunca coloque uma credencial real no código.
+1. Crie seu bot em [Meus bots](https://ita.jefferson.app.br/settings/bots/).
+2. Guarde a chave de API em `ITA_BOT_API_KEY` no ambiente do servidor.
+3. Adicione o bot a um chat comunitário público não criptografado e habilite **Ler mensagens** e **Enviar mensagens**.
+4. Crie `bot.js`:
 
 ```js
 const { Client } = require('sdk-ita');
+
 const bot = new Client({
-  apiKey: process.env.ITA_BOT_API_KEY,
-  // Para desenvolvimento local, use baseURL: 'http://localhost:3000/api/bot/v1/'
+  apiKey: process.env.ITA_BOT_API_KEY
 });
+
+bot.onReady(() => console.log('Bot conectado!'));
+bot.onError(error => console.error(error.code || error.name, error.message));
+
+bot.onCommand('ping', async (args, ctx) => {
+  await ctx.reply('Pong!');
+});
+
 async function main() {
-  console.log(await bot.me());
-  const posts = await bot.community.posts.list({
-    communityUuid: process.env.ITA_COMMUNITY_UUID,
-  });
-  for (const post of posts.items) console.log(post.title);
+  const identity = await bot.me();
+  console.log('Bot:', identity.name);
+  process.once('SIGINT', () => bot.close());
+  process.once('SIGTERM', () => bot.close());
+  bot.run();
 }
-main().catch(error => console.error(error.code || 'connection_error'));
+
+main().catch(error => {
+  console.error(error.code || error.name, error.message);
+  process.exitCode = 1;
+});
 ```
 
-O líder da comunidade deve autorizar o bot na administração. A API inicial permite identificar o bot e consultar até 20 publicações publicadas; eventos WebSocket, envio de texto e ações administrativas autorizadas também estão disponíveis nesta implementação. Nunca publique a credencial. Execute `npm test` para testes locais simulados.
+Execute `node bot.js` e envie `!ping` no chat autorizado. Nunca compartilhe a chave real nem a coloque em código, logs ou prompts de IA.
 
-A criação é feita no painel humano do ITA: primeira criação gratuita, segunda vaga 20 Rubis, terceira 25, quarta 30; máximo quatro. Reutilizar a primeira vaga após uma criação anterior custa 10 Rubis. O pagamento integral é destinado à tesouraria. A credencial é exibida uma única vez e pode ser rotacionada.
+Também é possível importar com ESM ou TypeScript:
+
+```ts
+import { Client } from 'sdk-ita';
+```
+
+## Recursos disponíveis
+
+| Capacidade | SDK |
+| --- | --- |
+| Texto e comandos | onMessage, onCommand, sendMessage, ctx.reply |
+| Receber imagem/GIF | onMedia, downloadMedia, ctx.message.media.download |
+| Enviar figurinha | sendSticker, ctx.replySticker |
+| Enviar áudio | sendAudio, ctx.replyAudio |
+| Histórico textual | listMessages |
+| Publicações | listPosts, onPostCreated, onPostUpdated, onPostDeleted |
+| Moderação autorizada | kickMember, postAction |
+
+As ações exigem permissões do contexto. Consulte o [guia completo](https://ita.jefferson.app.br/developers/bots/guide.md) para parâmetros, retornos, limites e formatos suportados.
+
+A primeira criação é gratuita; as próximas vagas custam 20, 25 e 30 Rubis, com máximo de quatro bots. Reutilizar a primeira vaga após uma criação anterior custa 10 Rubis. A credencial é exibida uma única vez e pode ser rotacionada.
 
 ## Eventos ao vivo e comandos
 
@@ -65,7 +104,7 @@ bot e revalida permissões; a entrega é ao vivo, sem garantia de replay ou ACK.
 close() encerra o cliente. Não exponha credenciais no navegador ou em URLs.
 Chats externos nesta versão são comunitários públicos não criptografados.
 
-Para substituir uma sessão de eventos já existente, utilize replaceConnection: true ao criar o Client. É uma opção explícita, aplicada na primeira conexão; sem ela, o HTTP 409 encerra a tentativa e informa que existe outra instância. Use onReady para saber quando o servidor confirmou a conexão. O exemplo __test__/bot.js usa a substituição na inicialização.
+Para substituir uma sessão de eventos já existente, utilize replaceConnection: true ao criar o Client. É uma opção explícita, aplicada na primeira conexão; sem ela, o HTTP 409 encerra a tentativa e informa que existe outra instância. Use onReady para saber quando o servidor confirmou a conexão. No repositório de desenvolvimento, o teste de integração manual usa a substituição na inicialização.
 
 ## Receber imagens e GIFs
 
@@ -118,3 +157,15 @@ await ctx.replyAudio(bytes);
 
 durationMs é opcional, utilizado pelo validador WebM quando necessário. O
 servidor identifica o formato e valida a duração. MP3 não é aceito atualmente.
+
+
+## Referências oficiais
+
+- [npm: sdk-ita](https://www.npmjs.com/package/sdk-ita)
+- [Portal de desenvolvedores](https://ita.jefferson.app.br/developers/bots/)
+- [Guia Markdown para assistentes de IA](https://ita.jefferson.app.br/developers/bots/guide.md)
+- [Referência TypeScript](https://ita.jefferson.app.br/developers/bots/index.d.ts)
+
+API HTTP: https://apita.jefferson.app.br/api/bot/v1/
+
+Licença ISC. Para contribuir, consulte AGENTS.md; para preparar versões no repositório, consulte PUBLISHING.md.

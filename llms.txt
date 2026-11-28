@@ -10,7 +10,7 @@
 Base: https://apita.jefferson.app.br/api/bot/v1/
 Eventos: wss://apita.jefferson.app.br/api/bot/v1/events
 Autenticação: Authorization: Bearer; chave via ITA_BOT_API_KEY, nunca URL.
-SDK: CommonJS Node.js 18+, npm install sdk-ita após publicação; antes disso, instalação de cópia local.
+SDK: CommonJS Node.js 18+, pacote oficial https://www.npmjs.com/package/sdk-ita; instalação: npm install sdk-ita.
 Chat: comunitário público não criptografado, instalação e concessão explícita.
 Permissões: read_messages, send_messages, bot_admin. Posts têm concessão comunitária separada.
 
