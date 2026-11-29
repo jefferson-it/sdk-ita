@@ -37,10 +37,10 @@ test('websocket authenticates and dispatches commands without duplicate onMessag
   await new Promise((resolve,reject)=>{
    const timer=setTimeout(()=>reject(new Error('timeout')),5000);
    client.onError(error=>{clearTimeout(timer);reject(error);});
-   client.onReady(()=>{ready=true;});
+   client.onReady(ctx=>{assert.equal(ctx.isPrivate,false);ready=true;});
    client.onMessage(()=>ordinary++);
    client.onCommand('ping',(args,ctx)=>{
-    try {assert.deepEqual(args,['test']);assert.equal(ctx.message.body,'!ping test');assert.equal(ordinary,0);assert.equal(ready,true);clearTimeout(timer);resolve();}
+    try {assert.deepEqual(args,['test']);assert.equal(ctx.message.body,'!ping test');assert.equal(ctx.isPrivate,false);assert.equal(ordinary,0);assert.equal(ready,true);clearTimeout(timer);resolve();}
     catch(error){clearTimeout(timer);reject(error);}
    });
    server.once('connection',(socket,req)=>{
@@ -88,14 +88,14 @@ test('image events, captions, and authenticated binary download', async () => {
   await new Promise((resolve,reject)=>{
    const timer=setTimeout(()=>reject(new Error('timeout')),5000);
    client.onError(error=>{clearTimeout(timer);reject(error);});
-   client.onMedia(ctx=>{seen++;assert.equal(ctx.message.media.uuid,media);});
-   client.onMessage(ctx=>{ordinary++;assert.equal(ctx.message.body,'');});
+   client.onMedia(ctx=>{seen++;assert.equal(ctx.message.media.uuid,media);assert.equal(ctx.isPrivate,seen===2);});
+   client.onMessage(ctx=>{ordinary++;assert.equal(ctx.message.body,'');assert.equal(ctx.isPrivate,false);});
    client.onCommand('fig',async(args,ctx)=>{
-    assert.deepEqual(args,[]);assert.equal(seen,2);assert.equal(ordinary,1);
+    assert.deepEqual(args,[]);assert.equal(ctx.isPrivate,true);assert.equal(seen,2);assert.equal(ordinary,1);
     assert.deepEqual(await ctx.message.media.download(),bytes);clearTimeout(timer);resolve();
    });
    server.once('connection',socket=>{
-    for(const body of ['','!fig'])socket.send(JSON.stringify({type:'message',schemaVersion:1,scope:{kind:'chat',id:chat},payload:{uuid:'m',body,media:{uuid:media,kind:'image',mime_type:'image/png',byte_size:bytes.length}}}));
+    for(const body of ['','!fig'])socket.send(JSON.stringify({type:'message',schemaVersion:1,scope:{kind:'chat',id:chat},payload:{uuid:'m',body,is_private:body==='!fig',media:{uuid:media,kind:'image',mime_type:'image/png',byte_size:bytes.length}}}));
    });
    client.run();
   });
@@ -127,7 +127,7 @@ test('sendSticker uploads bytes with reply and idempotency',async()=>{
 });
 
 
-test('sendSticker accepts raw base64 and image data URLs, rejects malformed input',async()=>{
+test('sendSticker accepts raw base64 and image/video data URLs, rejects malformed input',async()=>{
  const id='00000000-0000-4000-8000-000000000001';
  const bytes=Buffer.from([137,80,78,71,13,10,26,10]);
  const base64=bytes.toString('base64');
@@ -137,9 +137,9 @@ test('sendSticker accepts raw base64 and image data URLs, rejects malformed inpu
   assert.deepEqual(Buffer.from(await opts.body.get('file').arrayBuffer()),bytes);
   return Response.json({uuid:'message',sender_bot_uuid:'bot'},{status:201});
  }});
- for(const input of [bytes,new Uint8Array(bytes),base64,base64.replace(/=+$/,''),'data:image/png;base64,'+base64]) await client.sendSticker(id,input);
+ for(const input of [bytes,new Uint8Array(bytes),base64,base64.replace(/=+$/,''),'data:image/png;base64,'+base64,'data:video/mp4;base64,'+base64]) await client.sendSticker(id,input);
  for(const input of ['','!!','A','AB==','AAAA=','data:text/plain;base64,'+base64,'https://example.com/image.png','A'.repeat(20*1024*1024+4)]) await assert.rejects(client.sendSticker(id,input),TypeError);
- assert.equal(uploads,5);
+ assert.equal(uploads,6);
 });
 
 test('sendAudio accepts bytes and base64, with duration and reply',async()=>{
@@ -162,4 +162,56 @@ test('sendAudio accepts bytes and base64, with duration and reply',async()=>{
  await assert.rejects(client.sendAudio(id,'data:image/png;base64,'+bytes.toString('base64')),TypeError);
  await assert.rejects(client.sendAudio(id,Buffer.alloc(10*1024*1024+1)),TypeError);
  assert.equal(uploads,3);
+});
+
+test('bot inventory and self exit contracts', async () => {
+ const id='00000000-0000-4000-8000-000000000001';
+ const seen=[];
+ const bot=new Client({apiKey:key,fetch:async(url,opts)=>{
+  assert.equal(opts.headers.Authorization,'Bearer '+key);
+  seen.push([opts.method,url.pathname]);
+  return Response.json(opts.method==='DELETE'?{removed:true,chats_removed:1}:{items:[{uuid:id}]});
+ }});
+ for(const method of ['getGroups','getCommunities','getStickers']) assert.deepEqual(await bot[method](),[{uuid:id}]);
+ assert.deepEqual(await bot.exit(id,'chat'),{removed:true,chats_removed:1});
+ await bot.exit(id,'community');
+ assert.throws(()=>bot.exit(id,'user'),TypeError);
+ assert.throws(()=>bot.exit('../me','chat'),TypeError);
+ assert.deepEqual(seen,[['GET','/api/bot/v1/chats'],['GET','/api/bot/v1/communities'],['GET','/api/bot/v1/stickers'],['DELETE','/api/bot/v1/chats/'+id],['DELETE','/api/bot/v1/communities/'+id]]);
+});
+
+test('list opt-in direct chats',async()=>{
+ const id='00000000-0000-4000-8000-000000000001';
+ const bot=new Client({apiKey:key,fetch:async(url,opts)=>{
+  assert.equal(url.pathname,'/api/bot/v1/direct-chats');
+  assert.equal(opts.method,'GET');
+  return Response.json({items:[{uuid:id,last_message_at:null}]});
+ }});
+ assert.deepEqual(await bot.getDirectChats(),[{uuid:id,last_message_at:null}]);
+});
+
+test('live command manifest publishes prefix and registered commands, including additions',async()=>{
+ const {WebSocketServer}=require('ws');
+ const server=new WebSocketServer({port:0,host:'127.0.0.1'});
+ await new Promise(resolve=>server.once('listening',resolve));
+ const lease='00000000-0000-4000-8000-000000000001';
+ const calls=[];
+ let complete;
+ const done=new Promise(resolve=>{complete=resolve;});
+ const client=new Client({apiKey:key,commandPrefix:'!!',baseURL:'http://127.0.0.1:'+server.address().port+'/api/bot/v1/',fetch:async(url,opts)=>{
+   assert.equal(url.pathname,'/api/bot/v1/commands');assert.equal(opts.method,'PUT');
+   assert.equal(opts.headers.Authorization,'Bearer '+key);
+   calls.push(JSON.parse(opts.body));
+   if(calls.length===2)complete();
+   return Response.json({registered:calls.at(-1).commands.length});
+ }});
+ let timer;
+ try{
+  client.onCommand('PING',()=>{}).onCommand('echo',()=>{});
+  client.onReady(()=>client.onCommand('status',()=>{}));
+  server.once('connection',socket=>socket.send(JSON.stringify({type:'ready',schemaVersion:1,commandLease:lease})));
+  client.run();
+  await Promise.race([done,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('manifest timeout')),3000);})]);
+  assert.deepEqual(calls,[{lease_uuid:lease,prefix:'!!',commands:['ping','echo']},{lease_uuid:lease,prefix:'!!',commands:['ping','echo','status']}]);
+ }finally{clearTimeout(timer);client.close();for(const socket of server.clients)socket.terminate();await new Promise(resolve=>server.close(resolve));}
 });

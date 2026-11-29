@@ -18,6 +18,9 @@ class Client {
   #handlers = new Map();
   #commands = new Map();
   #prefix;
+  #commandLease;
+  #commandTimer;
+  #commandSync = Promise.resolve();
   #replaceConnection;
   constructor({ apiKey, baseURL = 'https://apita.jefferson.app.br/api/bot/v1/', fetch: fetchImpl = globalThis.fetch, commandPrefix = '!', replaceConnection = false } = {}) {
     if (typeof apiKey !== 'string' || !/^ita_bot_[a-f0-9]{64}$/.test(apiKey)) throw new TypeError('Credencial de bot inválida');
@@ -43,6 +46,14 @@ class Client {
   #id(value) {
     if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) throw new TypeError('UUID inválido');
     return encodeURIComponent(value);
+  }
+  async getDirectChats({signal}={}) { return (await this.#request('direct-chats',{signal})).items; }
+  async getGroups({signal}={}) { return (await this.#request('chats',{signal})).items; }
+  async getCommunities({signal}={}) { return (await this.#request('communities',{signal})).items; }
+  async getStickers({signal}={}) { return (await this.#request('stickers',{signal})).items; }
+  exit(uuid, type, {signal}={}) {
+    if (type !== 'community' && type !== 'chat') throw new TypeError('Tipo inválido: use community ou chat');
+    return this.#request((type === 'community' ? 'communities/' : 'chats/')+this.#id(uuid),{method:'DELETE',signal});
   }
   listMessages(chat, options) { return this.#request('chats/'+this.#id(chat)+'/messages',options); }
   async downloadMedia(chat, media, {signal} = {}) {
@@ -84,7 +95,7 @@ class Client {
     if (typeof bytes === 'string') {
       let encoded=bytes.trim();
       if (/^data:/i.test(encoded)) {
-        const match=(audio?/^data:audio\/(?:mp4|m4a|x-m4a|webm|ogg|opus|wav|x-wav|wave)(?:;codecs=[a-z0-9._-]+)?;base64,([\s\S]*)$/i:/^data:image\/(?:png|jpeg|webp|gif);base64,([\s\S]*)$/i).exec(encoded);
+        const match=(audio?/^data:audio\/(?:mp4|m4a|x-m4a|webm|ogg|opus|wav|x-wav|wave)(?:;codecs=[a-z0-9._-]+)?;base64,([\s\S]*)$/i:/^data:(?:image\/(?:png|jpeg|webp|gif)|video\/mp4);base64,([\s\S]*)$/i).exec(encoded);
         if (!match) throw new TypeError('Data URL de mídia inválida');
         encoded=match[1];
       }
@@ -135,11 +146,29 @@ class Client {
   onReady(handler) { return this.on('ready',handler); }
   onCommand(name, handler) {
     if (!/^[a-z0-9_-]{1,32}$/i.test(name) || typeof handler !== 'function') throw new TypeError('Comando inválido');
-    this.#commands.set(name.toLowerCase(), handler); return this;
+    this.#commands.set(name.toLowerCase(), handler);
+    if (this.#commandLease && this.#socket) {
+      clearTimeout(this.#commandTimer);
+      const socket=this.#socket, lease=this.#commandLease;
+      this.#commandTimer=setTimeout(()=>{this.#publishCommands(socket,lease);},150);
+    }
+    return this;
+  }
+  #publishCommands(socket, lease) {
+    const publish=async()=>{
+      if (!this.#running || this.#socket!==socket || this.#commandLease!==lease) return;
+      try {
+        await this.#request('commands',{method:'PUT',body:{lease_uuid:lease,prefix:this.#prefix,commands:[...this.#commands.keys()].slice(0,500)}});
+      } catch (error) {
+        if(this.#running && this.#socket===socket && this.#commandLease===lease) this.#report(error);
+      }
+    };
+    this.#commandSync=this.#commandSync.then(publish,publish);
+    return this.#commandSync;
   }
   async #dispatch(frame) {
     if (!frame || frame.schemaVersion !== 1) return;
-    const ctx = { eventId: frame.eventId, scope: frame.scope, payload: frame.payload, occurredAt: frame.occurredAt };
+    const ctx = { eventId: frame.eventId, scope: frame.scope, payload: frame.payload, occurredAt: frame.occurredAt, isPrivate: frame.type === 'message' && frame.payload?.is_private === true };
     if (frame.type === 'message') {
       ctx.message = frame.payload;
       if (ctx.message.media) {
@@ -183,7 +212,16 @@ class Client {
         if (!this.#running || this.#socket !== socket) return;
         let frame;
         try { frame=JSON.parse(raw.toString()); } catch { socket.close(1002); return; }
-        if (frame.type==='ready') { backoff=1000; replace=false; chain=chain.then(()=>this.#dispatch(frame)).catch(error=>this.#report(error)); return; }
+        if (frame.type==='ready') {
+          backoff=1000; replace=false;
+          this.#commandLease=typeof frame.commandLease==='string' ? frame.commandLease : undefined;
+          const lease=this.#commandLease;
+          // Advertise only after the server confirms the live connection.
+          // Older servers omit the capability; command dispatch still works.
+          if(lease) this.#publishCommands(socket,lease);
+          chain=chain.then(()=>this.#dispatch(frame)).catch(error=>this.#report(error));
+          return;
+        }
         if (++pending>100) { socket.close(1013); return; }
         chain=chain.then(()=>{if(this.#running&&this.#socket===socket)return this.#dispatch(frame);}).catch(error=>this.#report(error)).finally(()=>{pending--;});
       });
@@ -199,7 +237,7 @@ class Client {
       socket.on('error',()=>{if(!rejected&&this.#running)this.#report(new BotError('Falha na conexão de eventos','stream_error',0));});
       socket.on('close', (code,reason)=>{
         if(this.#socket!==socket)return;
-        this.#socket=undefined;
+        this.#socket=undefined;this.#commandLease=undefined;clearTimeout(this.#commandTimer);
         if(code===1008){this.#running=false;this.#report(new BotError(reason.toString().includes('replaced')?'Conexão substituída por outra instância.':'Bot ou credencial restrita',reason.toString().includes('replaced')?'stream_replaced':'stream_restricted',403));}
         if(this.#running){this.#retry=setTimeout(connect,backoff+Math.floor(Math.random()*250));backoff=Math.min(backoff*2,30000);}
       });
@@ -207,7 +245,7 @@ class Client {
     connect();
   }
   close() {
-    this.#running=false;clearTimeout(this.#retry);
+    this.#running=false;clearTimeout(this.#retry);clearTimeout(this.#commandTimer);this.#commandLease=undefined;
     const socket=this.#socket;this.#socket=undefined;
     if(socket)socket.terminate();
   }

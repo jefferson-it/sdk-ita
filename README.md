@@ -10,7 +10,7 @@ SDK para Node.js 18+ (CommonJS, com tipos TypeScript). O código do bot roda no 
 
 ## Instalação
 
-O pacote oficial é [sdk-ita](https://www.npmjs.com/package/sdk-ita). O contrato deste README corresponde à versão 0.1.0.
+O pacote oficial é [sdk-ita](https://www.npmjs.com/package/sdk-ita). O contrato deste README corresponde ao código local da versão 0.1.2. A disponibilidade no npm e no servidor depende da publicação e implantação.
 
 ```bash
 npm install sdk-ita
@@ -20,7 +20,7 @@ npm install sdk-ita
 
 1. Crie seu bot em [Meus bots](https://ita.jefferson.app.br/settings/bots/).
 2. Guarde a chave de API em `ITA_BOT_API_KEY` no ambiente do servidor.
-3. Adicione o bot a um chat comunitário público não criptografado e habilite **Ler mensagens** e **Enviar mensagens**.
+3. Abra **Conversar com bot** pelo ID público ou adicione o bot a um chat comunitário público e habilite **Ler mensagens** e **Enviar mensagens**.
 4. Crie `bot.js`:
 
 ```js
@@ -68,6 +68,9 @@ import { Client } from 'sdk-ita';
 | Enviar figurinha | sendSticker, ctx.replySticker |
 | Enviar áudio | sendAudio, ctx.replyAudio |
 | Histórico textual | listMessages |
+| Conversas privadas 1:1 | getDirectChats, ctx.isPrivate |
+| Listar grupos, comunidades e figurinhas próprias | getGroups, getCommunities, getStickers |
+| Sair de chat ou comunidade | exit(uuid, type) |
 | Publicações | listPosts, onPostCreated, onPostUpdated, onPostDeleted |
 | Moderação autorizada | kickMember, postAction |
 
@@ -94,7 +97,7 @@ bot.run();
 ```
 
 Eventos: message, post.created, post.updated, post.deleted.
-Métodos REST: me, listMessages, sendMessage, kickMember, listPosts, postAction.
+Métodos REST: me, getDirectChats, getGroups, getCommunities, getStickers, exit, listMessages, sendMessage, downloadMedia, sendSticker, sendAudio, kickMember, listPosts, postAction.
 Use chaves de idempotência estáveis ao repetir operações. Para moderação de posts,
 expectedRevision deve ser o updated_at recebido na leitura. A API permite reverter
 somente desabilitações executadas pelo próprio bot.
@@ -102,13 +105,32 @@ somente desabilitações executadas pelo próprio bot.
 O WebSocket autentica por cabeçalho Authorization: Bearer, usa uma conexão por
 bot e revalida permissões; a entrega é ao vivo, sem garantia de replay ou ACK.
 close() encerra o cliente. Não exponha credenciais no navegador ou em URLs.
-Chats externos nesta versão são comunitários públicos não criptografados.
+Chats autorizados nesta versão são comunitários públicos ou conversas 1:1 iniciadas pelo usuário.
 
 Para substituir uma sessão de eventos já existente, utilize replaceConnection: true ao criar o Client. É uma opção explícita, aplicada na primeira conexão; sem ela, o HTTP 409 encerra a tentativa e informa que existe outra instância. Use onReady para saber quando o servidor confirmou a conexão. No repositório de desenvolvimento, o teste de integração manual usa a substituição na inicialização.
 
+## Sugestões de comandos nos chats
+
+Com o SDK 0.1.2, basta registrar os comandos normalmente em onCommand. O SDK sincroniza os nomes e o prefixo com o servidor ao conectar e ao registrar novos comandos. Digitar ! mostra os comandos dos bots ativos e conectados; !s filtra nomes iniciados por s. Selecionar um item preenche o campo e direciona o comando exclusivamente ao bot escolhido, sem enviá-lo automaticamente. Enviar sem seleção permite que todos os bots autorizados respondam. O chat também mostra o estado online/offline pela conexão WebSocket. Prefixos personalizados são respeitados. A execução continua sujeita às permissões do handler.
+
+O backend precisa suportar o catálogo de comandos (migrations 259 e 261 para seleção exclusiva e presença). Em servidores anteriores, os comandos ainda funcionam, mas sem sugestões.
+
+## Conversas privadas 1:1
+
+Na caixa de conversas do ITA, selecione **Conversar com bot** e informe o ID público. O bot deve pertencer ao usuário ou permitir instalação externa. O próprio usuário inicia a conversa, podendo bloquear o bot sem apagar o histórico. O bot não pode iniciar DMs ou acessar conversas entre pessoas.
+
+```js
+const chats = await bot.getDirectChats();
+bot.onCommand('ping', async (args, ctx) => {
+  await ctx.reply(ctx.isPrivate ? 'Pong no privado!' : 'Pong no grupo!');
+});
+```
+
+ctx.isPrivate é booleano, disponível em onCommand, onMessage e onMedia. O servidor informa message.is_private nos eventos. Eventos antigos sem o campo retornam false. getDirectChats retorna até 200 itens com uuid e last_message_at. Os métodos de mensagem e mídia usam o mesmo UUID.
+
 ## Receber imagens e GIFs
 
-O anfitrião precisa habilitar **Ler mensagens** no chat.
+No chat comunitário, o anfitrião precisa habilitar **Ler mensagens**; no 1:1, o usuário autoriza ao iniciar.
 Somente imagens comuns enviadas depois da concessão são recebidas. Visualização
 única, áudio, figurinhas e histórico de mídia não estão disponíveis.
 
@@ -129,7 +151,7 @@ do Node.js (@types/node).
 
 ## Enviar figurinhas
 
-Habilite **Enviar mensagens** nas permissões do chat.
+Habilite **Enviar mensagens** no chat comunitário ou use um 1:1 autorizado.
 
 ```js
 bot.onCommand('fig', async (_, ctx) => {
@@ -141,7 +163,7 @@ bot.onCommand('fig', async (_, ctx) => {
 ```
 
 Aceita Buffer, Uint8Array, Base64 puro ou Data URL (data:image/png;base64,...) com PNG, JPEG, WebP ou GIF válido, até 15 MiB após decodificação. Os dois métodos aceitam os mesmos formatos. O SDK converte Base64 em bytes antes do upload multipart.
-O GIF mantém a animação; o envio é autenticado e tem chave de idempotência.
+O GIF mantém a animação; o envio é autenticado e tem chave de idempotência. Cada envio bem-sucedido registra ou reutiliza uma figurinha na biblioteca do bot (getStickers). MP4 (H.264/AAC) de até 10 segundos é aceito como figurinha, inicialmente sem som. saveAsSticker e envio por ID ainda não estão implementados.
 
 ## Enviar áudio
 

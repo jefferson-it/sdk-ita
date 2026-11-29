@@ -1,6 +1,6 @@
 {
   "name": "sdk-ita",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "SDK do ITA para bots externos: comandos, mensagens, mídias, WebSocket e moderação autorizada.",
   "main": "index.js",
   "scripts": {

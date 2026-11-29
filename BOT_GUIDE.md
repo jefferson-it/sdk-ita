@@ -1,6 +1,6 @@
 # Desenvolva bots para o ITA
 
-Guia de desenvolvimento e referência técnica do SDK ITA 0.1.0 (Node.js). Use este documento como contrato da implementação atual; não confunda propostas do roadmap com recursos disponíveis. A disponibilidade no servidor depende da versão implantada. Pacote oficial: [sdk-ita no npm](https://www.npmjs.com/package/sdk-ita).
+Guia de desenvolvimento e referência técnica do SDK ITA 0.1.2 (código local) (Node.js). Use este documento como contrato da implementação atual; não confunda propostas do roadmap com recursos disponíveis. A disponibilidade no servidor depende da versão implantada. Pacote oficial: [sdk-ita no npm](https://www.npmjs.com/package/sdk-ita).
 
 ## 1. Primeiros passos
 
@@ -19,7 +19,7 @@ O ITA oferece uma API HTTP e eventos WebSocket. Seu bot é um programa externo, 
 
 1. Entre no ITA e abra Configurações > Meus bots (/settings/bots).
 2. Crie a identidade do bot e guarde a chave secreta mostrada na criação. O ID público do bot não é sua chave.
-3. Em um chat comunitário público não criptografado, o anfitrião adiciona o bot na seção Bots e concede Ler mensagens e Enviar mensagens. Bot-admin é opcional.
+3. Para testar, abra Meus bots > Perfil > Conversar com bot, ou adicione o bot a um chat comunitário público com as permissões Ler mensagens e Enviar mensagens. Bot-admin é opcional e exclusivo de chats comunitários.
 4. Instale o pacote oficial [sdk-ita](https://www.npmjs.com/package/sdk-ita) pelo npm.
 5. Execute seu programa com o SDK instalado. Para utilizar a API sem o SDK, consulte a referência HTTP abaixo.
 
@@ -100,15 +100,41 @@ A API padrão do SDK é https://apita.jefferson.app.br/api/bot/v1/. Para um back
 
 Mídia de visualização única nunca é entregue ao bot. Não há autorizações separadas para cada formato de mídia.
 
-Novos bots entram sem permissões operacionais. O anfitrião controla as permissões por chat. O líder controla a autorização de publicações por comunidade; moderar posts é uma autorização adicional. Bot-admin de chat não autoriza publicações.
+Novas instalações em chats comunitários entram sem permissões operacionais. O anfitrião controla as permissões por chat. O líder controla a autorização de publicações por comunidade; moderar posts é uma autorização adicional. Bot-admin de chat não autoriza publicações.
 
 Em Meus bots > Distribuição, o proprietário pode permitir que outros administradores instalem o bot pelo ID público. Desabilitar compartilhamento impede novas instalações de terceiros, mas não retira as existentes. Desativar o bot, rotacionar a chave ou aplicar restrições pode interromper as operações. Não use a chave de uma conta humana nem faça automação pela sessão de usuário.
+
+
+### Conversas privadas 1:1 com bots
+
+Na caixa de conversas, selecione **Conversar com bot** e informe o UUID público. O proprietário também pode iniciar pelo painel Meus bots > Perfil. O usuário inicia a conversa; o bot não pode abrir DMs por conta própria. O bot deve pertencer ao usuário ou permitir instalação externa.
+
+Ao iniciar, o usuário autoriza leitura e envio de mensagens naquele chat, inclusive o recebimento de imagens/GIFs comuns. Não há Bot-admin no privado. As mensagens são criptografadas em repouso, não de ponta a ponta. O programa externo do bot pode processar o conteúdo autorizado. Conversas entre pessoas não são acessíveis ao bot.
+
+O usuário pode bloquear o acesso do bot nas informações da conversa, mantendo o próprio histórico. Reabrir concede acesso apenas a partir da nova autorização. A transferência de propriedade não libera o histórico anterior ao novo operador. O bot também pode sair da conversa com exit(chatUuid, 'chat').
 
 ## 3. Eventos e ciclo de vida
 
 ### Ordem dos handlers
 
 Para cada mensagem humana elegível, o SDK enriquece o contexto, chama os handlers de mídia (se houver), verifica se a legenda ou texto começa com o prefixo e executa o comando registrado. Se não houver comando correspondente, chama onMessage. Um comando reconhecido não é entregue novamente a onMessage.
+
+### Sugestões automáticas de comandos
+
+Registre os comandos normalmente com bot.onCommand antes de bot.run(). O SDK 0.1.2 divulga automaticamente o prefixo configurado (commandPrefix) e os nomes dos comandos registrados ao receber o frame ready do servidor. Comandos adicionados durante a conexão também são sincronizados. Não é necessário cadastrar os comandos manualmente no ITA.
+
+```js
+bot.onCommand('ping', async (args, ctx) => ctx.reply('Pong!'));
+bot.onCommand('echo', async (args, ctx) => ctx.reply(args.join(' ')));
+bot.onCommand('status', async (args, ctx) => ctx.reply('Online!'));
+bot.run();
+```
+
+No chat, digitar ! (ou o prefixo configurado) abre as sugestões; !s filtra os comandos por nome. Tocar em uma sugestão preenche o comando e deixa espaço para argumentos, sem enviar automaticamente. A lista identifica o bot responsável. Se dois bots oferecem !ping, toque na opção do bot desejado: somente ele receberá o evento, e a mensagem exibirá o destinatário. Digitar e enviar sem seleção (ou tocar em Todos para limpar a seleção) continua entregando a todos os bots autorizados. As mensagens permanecem visíveis aos participantes humanos. O histórico REST dos demais bots não inclui comandos direcionados. Se o bot selecionado ficar indisponível, o servidor recusa o envio com 409 bot_command_unavailable, sem redirecionar para outros bots.
+
+O catálogo tem até 500 nomes por conexão, com nomes normalizados em minúsculas. A interface mostra até 30 correspondências por vez e atualiza a lista enquanto se digita o primeiro token. Somente bots conectados, ativos, instalados, com leitura autorizada e sem restrição vigente aparecem. A presença distingue Online (sessão WebSocket válida), Offline, Desativado e Online sem acesso. O cabeçalho do chat privado mostra o estado do bot; chats comunitários mostram a quantidade online e os detalhes exibem os bots instalados. A atualização ocorre a cada 15 segundos com o chat aberto e a cada 5 segundos durante o primeiro token. A desconexão inesperada pode permanecer visível até expirar a concessão de 20 segundos e ocorrer a atualização da interface. Online não garante que o handler esteja saudável ou que responda. Não registre nomes de comandos secretos: eles são exibidos aos participantes autorizados, inclusive comandos cujo handler aplique restrições adicionais. Permissões de execução devem sempre ser verificadas dentro do handler.
+
+Em versões antigas do backend, o campo commandLease não é enviado e o SDK continua processando comandos sem divulgar sugestões. A ausência da lista não impede a execução de comandos.
 
 ### Configuração e eventos
 
@@ -130,25 +156,42 @@ Registre handlers antes de run(). Use await dentro de handlers assíncronos. Nã
 O contexto usa campos snake_case para objetos retornados pela API. Opções dos métodos JavaScript usam camelCase.
 
 ```js
-bot.onMessage(({ message, scope, eventId, occurredAt, payload }) => {
-  console.log(message.uuid, scope.id, eventId, occurredAt);
+bot.onMessage(({ message, scope, eventId, occurredAt, payload, isPrivate }) => {
+  console.log(message.uuid, scope.id, eventId, occurredAt, isPrivate);
   // payload é o objeto da mensagem; não contém credencial.
 });
 ```
 
-Campos de EventContext: eventId, scope ({ kind: 'chat' | 'community', id }), occurredAt e payload. O evento ready é um frame de controle e não possui esses campos obrigatoriamente.
+Campos de EventContext: eventId, scope ({ kind: 'chat' | 'community', id }), occurredAt, payload e isPrivate (booleano). O evento ready é um frame de controle e não possui esses campos obrigatoriamente.
 
 Campos de MessageContext:
 - message.uuid: UUID da mensagem.
 - message.conversation_uuid: UUID do chat.
 - message.sender_uuid: UUID do autor humano.
 - message.body: texto ou legenda da mídia (pode ser vazia).
+- message.is_private: booleano enviado pelo servidor nos eventos de mensagem.
+- ctx.isPrivate: true em conversas 1:1 com bot; false em chats comunitários e eventos sem conversa. Servidores antigos sem o campo também resultam em false. É uma propriedade, não uma função.
 - message.sent_at: data ISO; message.reply_to_uuid: UUID da mensagem respondida ou null.
 - message.media: opcional; uuid, kind ('image' ou 'gif'), mime_type, byte_size, width, height e caption opcionais; download() retorna Promise<Buffer>.
 - ctx.reply(text, options): responde à mensagem atual.
 - ctx.replySticker(bytes, options) e ctx.replyAudio(bytes, options): respondem com mídia, preenchendo chat e replyToUuid.
 
 Não presuma a presença de username, perfil, URL de mídia, menções estruturadas, localização ou dados privados. Os eventos excluem mensagens de bots e eventos de sistema, reduzindo loops.
+
+### Comandos exclusivos do privado
+
+A propriedade ctx.isPrivate está disponível em onCommand, onMessage e onMedia. Não deduza o tipo de chat pelo texto, UUID ou nome.
+
+```js
+bot.onCommand('config', async (args, ctx) => {
+  if (!ctx.isPrivate) {
+    return ctx.reply('Use este comando no privado.');
+  }
+  await ctx.reply('Configuração privada do bot.');
+});
+```
+
+### Frame WebSocket
 
 Exemplo de frame WebSocket (sem métodos JavaScript; o SDK adiciona os métodos de contexto):
 
@@ -164,6 +207,7 @@ Exemplo de frame WebSocket (sem métodos JavaScript; o SDK adiciona os métodos 
     "conversation_uuid": "00000000-0000-4000-8000-000000000002",
     "sender_uuid": "00000000-0000-4000-8000-000000000004",
     "body": "!fig",
+    "is_private": true,
     "reply_to_uuid": null,
     "sent_at": "2026-11-28T12:00:00Z",
     "media": {
@@ -217,7 +261,7 @@ bot.onMedia(async ctx => {
 
 Download: bot.downloadMedia(chatUuid, mediaUuid, { signal }) ou media.download(). Retorna Buffer de até 15 MiB. Não há URL pública. Apenas imagens/GIFs comuns autorizados após concessão, não apagados e fora de períodos de restrição.
 
-Envio de figurinhas aceita Buffer, Uint8Array, Base64 puro ou Data URL image/png, image/jpeg, image/webp ou image/gif; máximo 15 MiB após decodificar. Mantém os bytes da animação e transparência. O servidor valida imagem e dimensão (até 8192 px por lado, 40 milhões de pixels e 500 quadros por GIF). Não aceita caminhos de arquivo nem URLs diretamente; leia os bytes com fs ou obtenha uma mídia autorizada.
+Envio de figurinhas aceita Buffer, Uint8Array, Base64 puro ou Data URL image/png, image/jpeg, image/webp ou image/gif; máximo 15 MiB após decodificar. Mantém os bytes da animação e transparência. O servidor valida imagem e dimensão (até 8192 px por lado, 40 milhões de pixels e 500 quadros por GIF). MP4 (H.264, áudio AAC opcional) de até 10 segundos também é aceito, inclusive Data URL video/mp4. No chat, começa sem som e o destinatário pode ativá-lo. Outros formatos de vídeo são rejeitados. GIF permanece aceito. Não aceita caminhos de arquivo nem URLs diretamente; leia os bytes com fs ou obtenha uma mídia autorizada.
 
 ```js
 const fs = require('node:fs/promises');
@@ -227,7 +271,7 @@ bot.onCommand('logo', async (_, ctx) => {
 });
 ```
 
-Não existe sendImage() ou sendMedia() público nesta versão. sendSticker envia figurinha, não uma imagem comum.
+Cada figurinha enviada com sucesso é registrada na biblioteca do bot. Conteúdo idêntico é reutilizado por SHA-256 dentro do mesmo bot. getStickers lista a biblioteca; saveAsSticker() e envio por ID ainda não existem. Não existe sendImage() ou sendMedia() público nesta versão. sendSticker envia figurinha, não uma imagem comum.
 
 ## 6. Envio de áudio
 
@@ -299,6 +343,11 @@ Todos os IDs de recurso são UUIDs. Métodos HTTP são assíncronos; métodos de
 | Método | Retorno | Permissão |
 | --- | --- | --- |
 | `me(options?)` | `Promise<BotIdentity>` | Chave válida |
+| `getDirectChats(options?)` | `Promise<{uuid, last_message_at}[]>` | Conversas 1:1 autorizadas |
+| `getGroups(options?)` | `Promise<BotGroup[]>` | Instalações do próprio bot |
+| `getCommunities(options?)` | `Promise<BotCommunity[]>` | Comunidades do próprio bot |
+| `getStickers(options?)` | `Promise<BotSticker[]>` | Figurinhas do próprio bot |
+| `exit(uuid, type, options?)` | `Promise<BotExitResult>` | Sair de instalação própria |
 | `listMessages(chatUuid, options?)` | `Promise<{items}>` | Ler mensagens |
 | `sendMessage(chatUuid, content, options?)` | `Promise<{uuid, sender_bot_uuid?}>` | Enviar mensagens |
 | `downloadMedia(chatUuid, mediaUuid, options?)` | `Promise<Buffer>` | Ler mensagens |
@@ -308,6 +357,21 @@ Todos os IDs de recurso são UUIDs. Métodos HTTP são assíncronos; métodos de
 | `listPosts(communityUuid, options?)` | `Promise<PostList>` | Ler posts |
 | `community.posts.list({communityUuid, signal?})` | `Promise<PostList>` | Ler posts |
 | `postAction(communityUuid, postUuid, action, options)` | `Promise<{status}>` | Moderar posts |
+
+### Conversas, grupos, comunidades e biblioteca
+
+```js
+const directChats = await bot.getDirectChats();
+const groups = await bot.getGroups();
+const communities = await bot.getCommunities();
+const stickers = await bot.getStickers();
+// await bot.exit(groups[0].uuid, 'chat');
+// await bot.exit(communities[0].uuid, 'community');
+```
+
+Os quatro métodos retornam arrays diretamente (vazios quando não houver itens). getDirectChats lista até 200 conversas privadas autorizadas, com uuid e last_message_at (ISO ou null), sem dados do perfil humano. Use o UUID nos métodos listMessages, sendMessage, sendSticker e sendAudio; os eventos onCommand, onMessage e onMedia funcionam normalmente. Grupos incluem UUID, nome, community_uuid e permissões configuradas; comunidades incluem UUID, nome, slug, photo_url, posts_read, moderate_posts e chat_count. A presença em um chat não concede acesso a posts. A listagem de figurinhas inclui uuid, mime_type, byte_size, width, height e created_at, sem expor URLs privadas. A saída retorna {removed, chats_removed}; repetir uma saída já concluída retorna removed: false. Não apaga mensagens, figurinhas ou outros bots. As permissões e restrições de cada operação continuam aplicadas no servidor.
+
+O painel Configurações > Meus bots possui abas Comunidades, Grupos e Figurinhas. O proprietário pode copiar IDs, sair de instalações e retirar figurinhas da biblioteca sem apagar mensagens antigas. O painel usa a sessão humana, nunca a chave do bot. Um novo envio de figurinha removida pode adicioná-la novamente ao álbum. As permissões de outras administrações não podem ser ampliadas pelo proprietário.
 
 ### Opções e tipos
 
@@ -331,7 +395,14 @@ Base HTTP: https://apita.jefferson.app.br/api/bot/v1/. Base WS: wss://apita.jeff
 Rotas relativas à base HTTP:
 
 - GET me — identidade.
-- GET events — upgrade WebSocket. Frame de controle {type: "ready", schemaVersion: 1, liveOnly: true}; eventos message e post.* no envelope da seção 4.
+- GET chats — lista de grupos comunitários instalados, em `items`.
+- GET direct-chats — até 200 conversas 1:1 autorizadas, em `items`; cada item possui uuid e last_message_at.
+- GET communities — comunidades com concessão de posts ou instalação em chat, sem duplicatas, em `items`.
+- GET stickers — figurinhas criadas pelo bot, em `items`; não expõe referências privadas de armazenamento.
+- DELETE chats/{chat} — remove a instalação do próprio bot.
+- DELETE communities/{community} — remove a concessão de posts e todas as instalações do próprio bot nos chats da comunidade.
+- GET events — upgrade WebSocket. Frame de controle {type: "ready", schemaVersion: 1, liveOnly: true, commandLease: "<UUID da sessão>"}; eventos message e post.* no envelope da seção 4.
+- PUT commands — catálogo da sessão ativa: JSON lease_uuid, prefix, commands (array de nomes, até 500). Retorna {registered: número}. O SDK 0.1.2 chama automaticamente. Sessões antigas/expiradas retornam 409.
 - GET chats/{chat}/messages — histórico textual; Ler mensagens.
 - POST chats/{chat}/messages — JSON content, idempotency_key, reply_to_uuid opcional; Enviar mensagens.
 - GET chats/{chat}/media/{media} — binário de imagem/GIF; Ler mensagens.
@@ -340,6 +411,20 @@ Rotas relativas à base HTTP:
 - POST chats/{chat}/members/{user}/kick — JSON reason, idempotency_key; Bot-admin.
 - GET communities/{community}/posts — leitura de posts autorizada.
 - POST communities/{community}/posts/{post}/{action} — JSON reason, expected_revision, idempotency_key; moderação de posts.
+
+### Rotas da interface humana (não usam a chave do bot)
+
+- GET /api/chats/{conversationUUID}/bot-commands — lista {items: [{uuid, name, prefix, commands}], bots: [{uuid, name, photo_url, active, connected, available}]}. items contém comandos elegíveis; bots inclui as identidades instaladas, inclusive offline ou sem acesso. active indica habilitação e conta elegível, connected indica sessão atual, available indica acesso de leitura vigente e conexão. Acesso apenas aos participantes ativos; sem credenciais ou IDs de sessão.
+- GET /api/chats/{conversationUUID}/bots/{botUUID}/profile — perfil público do bot no contexto do chat, acessível aos participantes ativos: UUID, nome, foto, biografia, active, connected e can_chat. Não retorna credenciais, proprietário ou inventário privado. A foto e o nome nas mensagens abrem esse perfil; Conversar com bot usa o fluxo 1:1 autorizado.
+- POST /api/chats/{conversationUUID}/messages — envio humano de texto; target_bot_uuid opcional direciona um comando registrado para o bot selecionado. O servidor valida a instalação, sessão e comando; persiste o destino e retorna target_bot_uuid e target_bot_name. O mesmo campo funciona em message.send via WebSocket e deve ser preservado nos retries. Sem target_bot_uuid, o comportamento permanece broadcast.
+- POST /api/chats/bots/{botUUID}/direct — inicia/reabre a conversa pelo UUID público e retorna conversation_uuid.
+- DELETE /api/chats/{conversationUUID}/bot-access — bloqueia o acesso do bot sem apagar o histórico.
+- GET /api/bots/{id}/inventory/chats, /communities, /stickers (mesmo prefixo /api/bots/{id}/inventory) — inventário do proprietário.
+- DELETE /api/bots/{id}/inventory/chats/{chat} ou /communities/{community} (mesmo prefixo) — sair de instalações próprias.
+- POST /api/bots/{id}/inventory/stickers/{sticker}/open — abrir figurinha autenticada.
+- DELETE /api/bots/{id}/inventory/stickers/{sticker} — remover da biblioteca do bot.
+
+Essas rotas exigem sessão humana e autorização correspondente. Não as chame com Bearer de bot.
 
 ### Exemplo HTTP sem SDK
 
@@ -376,7 +461,7 @@ Em Python ou outra linguagem, use as mesmas rotas e um cliente WebSocket capaz d
 | --- | --- |
 | TypeError ao criar Client | Chave no formato ita_bot_ + 64 hexadecimais minúsculos, URL HTTPS ou loopback, Node.js 18+. |
 | 401 ao chamar me | Chave correta, atual e sem espaços. |
-| Conectado, mas sem mensagens | Instalação, Ler mensagens, chat público, novas mensagens humanas após ready. |
+| Conectado, mas sem mensagens | Instalação e Ler mensagens no chat comunitário, ou conversa 1:1 autorizada; novas mensagens humanas após ready. |
 | 409 stream_connected | Outra instância em execução; encerre-a ou substitua intencionalmente. |
 | !fig não funciona | Legenda exatamente !fig, mídia comum, (args, ctx), await media.download(). |
 | Envio retorna 403 | Enviar mensagens no chat e ausência de restrições. |
@@ -387,21 +472,21 @@ Em Python ou outra linguagem, use as mesmas rotas e um cliente WebSocket capaz d
 
 BotError contém code e statusCode (0 para certos erros locais de stream). TypeError indica entrada inválida no SDK; falhas de rede podem ser erros nativos. Respostas HTTP de falha usam code/error; não dependa de texto traduzido.
 
-- 400: invalid_request, invalid_id, invalid_sticker, invalid_audio; corrija entrada.
+- 400: invalid_request, invalid_id, invalid_sticker, invalid_audio; corrija entrada. Figurinhas de vídeo aceitam MP4 de até 10 segundos. GIF permanece aceito.
 - 401: invalid_credential; confira chave e rotação.
 - 403: permission_denied, bot_inactive, bot_muted, protected_action; confira escopo, permissões e restrições.
 - 404: not_found; recurso inexistente ou indisponível.
 - 409: stream_connected, idempotency_conflict, revision_conflict, already_disabled; não repita sem revisar causa.
 - 413: arquivo acima do limite em rotas de mídia.
 - 429: rate_limited; respeite Retry-After quando presente e aplique backoff.
-- 503: bots_unavailable; erro temporário de infraestrutura.
+- 503: bots_unavailable (infraestrutura/persistência) ou chat_storage_unavailable (armazenamento de mídia); confira logs e serviço de armazenamento antes de repetir com a mesma chave de idempotência.
 - stream_rejected, stream_error, stream_replaced, stream_restricted: erros reportados pelo SDK para sessão de eventos.
 
 Limites implementados por minuto: 60 requisições autenticadas por bot, 300 por IP, 15 envios de cada tipo de mídia por bot, 5 remoções e 10 ações de post. São limites cumulativos aplicáveis, não cotas garantidas.
 
 Para repetir uma escrita após falha transitória, reutilize a mesma idempotencyKey e o mesmo conteúdo/alvo. Não gere nova chave a cada tentativa. Não repita 403/404 indiscriminadamente. A chave API deve ficar no ambiente do servidor, não no repositório, navegador, logs ou prompt de IA. Use exemplos fictícios; não encaminhe dados de usuários para serviços externos sem finalidade e autorização.
 
-Se o bot autentica, mas não recebe mensagens: confirme onReady, chat público comunitário, permissão Ler mensagens, bot instalado e ativo, ausência de mute, conexão única, e envie uma nova mensagem humana após o ready. Imagens com legenda usam message.body. Se o bot recebe mas não envia, confira Enviar mensagens. Se recebe apenas texto, confira versão do backend e tipo de mídia.
+Se o bot autentica, mas não recebe mensagens: confirme onReady, chat público comunitário com Ler mensagens ou conversa 1:1 autorizada, bot ativo, ausência de mute/bloqueio, conexão única, e envie uma nova mensagem humana após o ready. Imagens com legenda usam message.body. Se o bot recebe mas não envia, confira Enviar mensagens. Se recebe apenas texto, confira versão do backend e tipo de mídia.
 
 ## 12. Limites atuais e guia para assistentes de IA
 
@@ -418,7 +503,7 @@ Se o bot autentica, mas não recebe mensagens: confirme onReady, chat público c
 
 ### Como pedir ajuda à IA
 
-Recursos implementados: conexão, texto, comandos, recebimento/download de imagem e GIF, envio de figurinha e áudio, histórico de texto, eventos/listagem de posts, revisão/desabilitação/reabilitação e remoção de participante. Recursos não implementados neste contrato: envio de imagem comum, recebimento de áudio e figurinha, envio de vídeo, enquetes via SDK, comentários, menções estruturadas, DM, chats privados, histórico de mídia, criação de post e administração de bots pelo SDK externo.
+Recursos implementados: conexão, texto, comandos, recebimento/download de imagem e GIF, envio de figurinha e áudio, histórico de texto, eventos/listagem de posts, revisão/desabilitação/reabilitação e remoção de participante, conversas 1:1 autorizadas, ctx.isPrivate, inventário e saída de instalações. Recursos não implementados neste contrato: envio de imagem comum, recebimento de áudio e figurinha, envio de vídeo, enquetes via SDK, comentários, menções estruturadas, acesso a DMs entre humanos, grupos privados, iniciar DM pelo bot, histórico de mídia, criação de post, saveAsSticker(), sendSticker() por UUID de figurinha e administração de bots pelo SDK externo. getStickers lista IDs; não significa que o envio por ID esteja implementado.
 
 Ao auxiliar alguém a criar um bot:
 - Use a referência acima e os tipos index.d.ts; não invente métodos, nomes de eventos ou endpoints. Não reutilize interfaces de Discord, Telegram ou WhatsApp como se fossem do ITA.
