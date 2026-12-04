@@ -215,3 +215,132 @@ test('live command manifest publishes prefix and registered commands, including 
   assert.deepEqual(calls,[{lease_uuid:lease,prefix:'!!',commands:['ping','echo']},{lease_uuid:lease,prefix:'!!',commands:['ping','echo','status']}]);
  }finally{clearTimeout(timer);client.close();for(const socket of server.clients)socket.terminate();await new Promise(resolve=>server.close(resolve));}
 });
+
+
+test('new media methods send only expected library reference or file',async()=>{
+ const chat='00000000-0000-4000-8000-000000000001',id='00000000-0000-4000-8000-000000000002';
+ const calls=[];
+ const client=new Client({apiKey:'ita_bot_'+'a'.repeat(64),fetch:async(url,options)=>{
+  calls.push([url.pathname,options.body]);
+  return new Response(JSON.stringify({uuid:id}),{status:201});
+ }});
+ await client.saveAsSticker(Buffer.from([1,2,3]));
+ await client.sendStickerById(chat,id,{idempotencyKey:id});
+ await client.sendImage(chat,Buffer.from([1,2,3]));
+ assert.equal(calls[0][0],'/api/bot/v1/stickers');
+ assert.equal(calls[0][1].has('file'),true);
+ assert.equal(calls[1][0],'/api/bot/v1/chats/'+chat+'/stickers');
+ assert.equal(calls[1][1].get('sticker_uuid'),id);
+ assert.equal(calls[1][1].has('file'),false);
+ assert.equal(calls[2][0],'/api/bot/v1/chats/'+chat+'/images');
+ assert.equal(calls[2][1].has('file'),true);
+});
+
+test('pagination preserves arrays and supports bounded history queries', async()=>{
+ const id='00000000-0000-4000-8000-000000000001';
+ const client=new Client({apiKey:key,fetch:async(url,opts)=>{
+  assert.equal(url.searchParams.get('limit'),'2');
+  assert.equal(url.searchParams.get('offset'),'4');
+  assert.ok(opts.signal);
+  return Response.json({items:[],limit:2,offset:4,next_offset:6});
+ }});
+ assert.equal((await client.listMessages(id,{limit:2,offset:4})).next_offset,6);
+ assert.equal((await client.community.posts.list({communityUuid:id,limit:2,offset:4})).next_offset,6);
+ assert.throws(()=>client.listMessages(id,{limit:101}));
+ assert.throws(()=>client.listPosts(id,{offset:-1}));
+});
+
+test('extended media download validates allowed types and limits',async()=>{
+ const id='00000000-0000-4000-8000-000000000001';
+ for(const mime of ['audio/ogg','audio/wav','video/mp4']){
+  const bytes=Buffer.from([1,2,3]);
+  const c=new Client({apiKey:key,fetch:async()=>new Response(bytes,{headers:{'content-type':mime}})});
+  assert.deepEqual(await c.downloadMedia(id,id),bytes);
+ }
+ const c=new Client({apiKey:key,fetch:async()=>new Response('x',{headers:{'content-type':'audio/ogg','content-length':String(10*1024*1024+1)}})});
+ await assert.rejects(c.downloadMedia(id,id),e=>e.code==='invalid_media');
+});
+
+test('durable checkpoint waits for handler and deduplicates repeated event ids',async()=>{
+ const {WebSocketServer}=require('ws');
+ const server=new WebSocketServer({port:0,host:'127.0.0.1'});
+ await new Promise(resolve=>server.once('listening',resolve));
+ const client=new Client({apiKey:key,baseURL:'http://127.0.0.1:'+server.address().port+'/api/bot/v1/'});
+ let calls=0, complete=false;
+ try{
+  await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(new Error('checkpoint timeout')),5000);
+   client.onError(e=>{clearTimeout(timer);reject(e);});
+   client.onMessage(async()=>{calls++;await new Promise(r=>setTimeout(r,30));complete=true;});
+   server.once('connection',(socket,req)=>{
+    try{assert.equal(req.headers['x-ita-event-replay'],'1');}catch(e){clearTimeout(timer);reject(e);return;}
+    socket.send(JSON.stringify({type:'ready',schemaVersion:1,eventAck:true}));
+    const frame=JSON.stringify({type:'message',schemaVersion:1,eventId:'repeat',scope:{kind:'chat',id:'chat'},payload:{uuid:'m',body:'hello'}});
+    socket.send(frame);socket.send(frame);
+    socket.send(JSON.stringify({type:'checkpoint',schemaVersion:1,token:'checkpoint'}));
+    socket.on('message',raw=>{try{assert.deepEqual(JSON.parse(raw),{type:'ack',token:'checkpoint'});assert.equal(calls,1);assert.equal(complete,true);clearTimeout(timer);resolve();}catch(e){clearTimeout(timer);reject(e);}});
+   });
+   client.run();
+  });
+ }finally{client.close();for(const socket of server.clients)socket.terminate();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('HTTP errors and cancellation retain useful status and semantics', async () => {
+  const unavailable = new Client({apiKey:key,fetch:async()=>new Response('unavailable',{status:503})});
+  await assert.rejects(unavailable.me(), e=>e instanceof BotError && e.code==='api_error' && e.statusCode===503);
+  const limited = new Client({apiKey:key,fetch:async()=>Response.json({code:'rate_limited'},{status:429,headers:{'Retry-After':'20'}})});
+  await assert.rejects(limited.me(), e=>e.statusCode===429 && e.retryAfter==='20');
+  const disconnected = new Client({apiKey:key,fetch:async()=>{throw new TypeError('private network details');}});
+  await assert.rejects(disconnected.me(), e=>e.code==='network_error' && !e.message.includes('private network details'));
+  const controller = new AbortController();
+  controller.abort();
+  const cancelled = new Client({apiKey:key,fetch:async(_url,opts)=>{opts.signal.throwIfAborted();}});
+  await assert.rejects(cancelled.me({signal:controller.signal}), e=>e.name==='AbortError');
+});
+
+test('community join requests: list, approval and event context',async()=>{
+ const {WebSocketServer}=require('ws');
+ const server=new WebSocketServer({port:0,host:'127.0.0.1'});
+ await new Promise(resolve=>server.once('listening',resolve));
+ const cid='00000000-0000-4000-8000-000000000001',rid='00000000-0000-4000-8000-000000000002',eid='00000000-0000-4000-8000-000000000003';
+ const at='2026-12-03T12:00:00.123456Z',request={uuid:rid,user_uuid:rid,community_uuid:cid,message:'XYZ',created_at:at};
+ const bot=new Client({apiKey:key,baseURL:'http://127.0.0.1:'+server.address().port+'/api/bot/v1/',fetch:async(url,opts)=>{
+  if(opts.method==='GET'){assert.equal(url.pathname,'/api/bot/v1/communities/'+cid+'/join-requests');return Response.json({items:[request]});}
+  assert.equal(url.pathname,'/api/bot/v1/communities/'+cid+'/join-requests/'+rid+'/approve');
+  assert.deepEqual(JSON.parse(opts.body),{expected_revision:at,idempotency_key:eid});
+  return Response.json({status:'accepted'});
+ }});
+ try{
+  assert.deepEqual((await bot.community.joinRequests.list({communityUuid:cid})).items,[request]);
+  assert.throws(()=>bot.approveJoinRequest(cid,rid,{expectedRevision:'invalid'}));
+  await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(new Error('timeout')),3000);
+   bot.onError(e=>{clearTimeout(timer);reject(e);});
+   bot.onJoinRequest(async ctx=>{try{assert.equal(ctx.request.message,'XYZ');assert.equal((await ctx.approve()).status,'accepted');clearTimeout(timer);resolve();}catch(e){clearTimeout(timer);reject(e);}});
+   server.once('connection',socket=>socket.send(JSON.stringify({type:'community.join_request.created',schemaVersion:1,eventId:eid,scope:{kind:'community',id:cid},payload:request})));
+   bot.run();
+  });
+ }finally{bot.close();for(const socket of server.clients)socket.terminate();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('shared community privileges are queried and applied by canonical permission code',async()=>{
+ const cid='00000000-0000-4000-8000-000000000001';
+ const uid='00000000-0000-4000-8000-000000000002';
+ const bot=new Client({apiKey:key,fetch:async(url,opts)=>{
+  if(url.pathname.endsWith('/permissions'))return Response.json({permissions:['members.warning']});
+  if(url.pathname.endsWith('/operations/members.warning')){
+   assert.equal(opts.method,'POST');
+   assert.deepEqual(JSON.parse(opts.body),{user_uuid:uid,message:'Aviso'});
+   return Response.json({status:'warned'});
+  }
+  if(url.pathname.endsWith('/operations/members.view')){
+   assert.equal(url.searchParams.get('limit'),'10');
+   return Response.json({items:[],next_offset:null});
+  }
+  throw new Error('unexpected route');
+ }});
+ assert.deepEqual((await bot.community.permissions(cid)).permissions,['members.warning']);
+ assert.equal((await bot.community.operate(cid,'members.warning',{user_uuid:uid,message:'Aviso'})).status,'warned');
+ assert.deepEqual((await bot.community.query(cid,'members.view',{limit:10})).items,[]);
+ assert.throws(()=>bot.communityOperation(cid,'../roles',{}));
+});

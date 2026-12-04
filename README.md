@@ -65,7 +65,9 @@ import { Client } from 'sdk-ita';
 | --- | --- |
 | Texto e comandos | onMessage, onCommand, sendMessage, ctx.reply |
 | Receber imagem/GIF | onMedia, downloadMedia, ctx.message.media.download |
-| Enviar figurinha | sendSticker, ctx.replySticker |
+| Enviar figurinha | sendSticker, sendStickerById, ctx.replySticker |
+| Salvar figurinha | saveAsSticker |
+| Enviar imagem | sendImage, ctx.replyImage |
 | Enviar áudio | sendAudio, ctx.replyAudio |
 | Histórico textual | listMessages |
 | Conversas privadas 1:1 | getDirectChats, ctx.isPrivate |
@@ -97,13 +99,13 @@ bot.run();
 ```
 
 Eventos: message, post.created, post.updated, post.deleted.
-Métodos REST: me, getDirectChats, getGroups, getCommunities, getStickers, exit, listMessages, sendMessage, downloadMedia, sendSticker, sendAudio, kickMember, listPosts, postAction.
+Métodos REST: me, getDirectChats, getGroups, getCommunities, getStickers, exit, listMessages, sendMessage, downloadMedia, sendSticker, sendStickerById, saveAsSticker, sendImage, sendAudio, kickMember, listPosts, postAction.
 Use chaves de idempotência estáveis ao repetir operações. Para moderação de posts,
 expectedRevision deve ser o updated_at recebido na leitura. A API permite reverter
 somente desabilitações executadas pelo próprio bot.
 
 O WebSocket autentica por cabeçalho Authorization: Bearer, usa uma conexão por
-bot e revalida permissões; a entrega é ao vivo, sem garantia de replay ou ACK.
+bot e revalida permissões; negocia ACK e replay limitado de uma hora por padrão. Servidores anteriores continuam em modo ao vivo. Não há entrega exatamente uma vez.
 close() encerra o cliente. Não exponha credenciais no navegador ou em URLs.
 Chats autorizados nesta versão são comunitários públicos ou conversas 1:1 iniciadas pelo usuário.
 
@@ -132,7 +134,7 @@ ctx.isPrivate é booleano, disponível em onCommand, onMessage e onMedia. O serv
 
 No chat comunitário, o anfitrião precisa habilitar **Ler mensagens**; no 1:1, o usuário autoriza ao iniciar.
 Somente imagens comuns enviadas depois da concessão são recebidas. Visualização
-única, áudio, figurinhas e histórico de mídia não estão disponíveis.
+única e histórico de mídia não estão disponíveis. Áudio e figurinhas exigem autorização adicional explícita em chats comunitários públicos.
 
 ```js
 bot.onCommand('fig', async (args, ctx) => {
@@ -163,7 +165,13 @@ bot.onCommand('fig', async (_, ctx) => {
 ```
 
 Aceita Buffer, Uint8Array, Base64 puro ou Data URL (data:image/png;base64,...) com PNG, JPEG, WebP ou GIF válido, até 15 MiB após decodificação. Os dois métodos aceitam os mesmos formatos. O SDK converte Base64 em bytes antes do upload multipart.
-O GIF mantém a animação; o envio é autenticado e tem chave de idempotência. Cada envio bem-sucedido registra ou reutiliza uma figurinha na biblioteca do bot (getStickers). MP4 (H.264/AAC) de até 10 segundos é aceito como figurinha, inicialmente sem som. saveAsSticker e envio por ID ainda não estão implementados.
+O GIF mantém a animação; o envio é autenticado e tem chave de idempotência. Cada envio bem-sucedido registra ou reutiliza uma figurinha na biblioteca do bot (getStickers). MP4 (H.264/AAC) de até 10 segundos é aceito como figurinha, inicialmente sem som. A biblioteca também aceita salvar uma figurinha sem enviar mensagem e reutilizá-la pelo UUID; somente o próprio bot pode utilizar suas entradas ativas.
+
+```js
+const sticker = await bot.saveAsSticker(bytes);
+await bot.sendStickerById(chatUuid, sticker.uuid);
+await bot.sendImage(chatUuid, imageBytes);
+```
 
 ## Enviar áudio
 
@@ -191,3 +199,61 @@ servidor identifica o formato e valida a duração. MP3 não é aceito atualment
 API HTTP: https://apita.jefferson.app.br/api/bot/v1/
 
 Licença ISC. Para contribuir, consulte AGENTS.md; para preparar versões no repositório, consulte PUBLISHING.md.
+
+## Paginação e entrega de eventos
+
+Use listGroups, listCommunities, listStickers e listDirectChats com {limit: 30, offset: 0} para receber items e next_offset. listMessages e listPosts também aceitam essas opções; os métodos get* preservam o retorno em array. O offset é limitado a 10000.
+
+Handlers onAudio e onSticker recebem mídias autorizadas; onMedia também as recebe. O ACK ocorre após o processamento do lote. O SDK deduplica até 2048 IDs recentes na memória, mas reinícios podem repetir eventos. Use chaves de idempotência estáveis. Configure durableEvents: false para entrega ao vivo sem replay.
+
+## Bots na admissão de membros
+
+Em Administração da comunidade → Configurações → Bots, o líder pode instalar um bot sem privilégios e conceder separadamente:
+- `read_join_requests`: ler novas solicitações pendentes e suas mensagens.
+- `approve_join_requests`: aprovar pedidos elegíveis. Depende da leitura e é revogado junto dela.
+
+Nenhuma concessão implica leitura de posts, acesso a chats, alteração de cargos ou rejeição de pedidos. Solicitações anteriores à concessão não são exportadas. A API revalida a identidade do bot, a autorização, o estado da solicitação, a elegibilidade do usuário e a classificação etária. A decisão fica registrada com a identidade do bot e o solicitante recebe uma notificação.
+
+Exemplo: o desenvolvedor executa seu próprio bot com a regra de aceitar somente a mensagem exata de um código divulgado para uma comunidade privada. Não confundir este código de mensagem com o sistema nativo de códigos de convite. O ITA não guarda nem valida o código externo.
+
+```js
+const { Client } = require('sdk-ita');
+const bot = new Client({apiKey: process.env.ITA_BOT_API_KEY});
+const community = process.env.ITA_COMMUNITY_UUID;
+const code = process.env.ITA_JOIN_CODE;
+if (!community || !code) throw new Error('Configure a comunidade e o código.');
+
+bot.onJoinRequest(async ctx => {
+  if (ctx.scope.id === community && ctx.request.message.trim() === code) {
+    await ctx.approve();
+  }
+});
+bot.onError(error => console.error(error.code || error.name));
+bot.run();
+```
+
+O evento `community.join_request.created` inclui uuid, user_uuid, community_uuid, message e created_at. `ctx.approve()` utiliza a revisão exata e o identificador do evento como chave idempotente. Não existe garantia de que todos os eventos sejam entregues após uma indisponibilidade prolongada; consulte `listJoinRequests(communityUuid, {limit, offset})` para reconciliar pedidos pendentes, e use `approveJoinRequest(communityUuid, requestUuid, {expectedRevision: request.created_at, idempotencyKey})`. Ao processar páginas e aprovar, comece novamente pelo offset zero para evitar pular itens que saíram da lista.
+
+Rotas Bearer: GET /api/bot/v1/communities/{community}/join-requests e POST /api/bot/v1/communities/{community}/join-requests/{request}/approve. A aprovação exige expected_revision e idempotency_key. Erros: 403 sem permissão; 404 pedido indisponível; 409 revisão conflitante, usuário inelegível ou chave reutilizada incorretamente. O retorno é accepted ou already_applied.
+
+
+## Privilégios comunitários granulares
+
+O líder instala o bot e seleciona individualmente os privilégios usando o mesmo catálogo dos cargos personalizados. O SDK consulta as concessões atuais com `bot.community.permissions(communityUuid)`, executa operações por identificador e consulta membros/histórico por `bot.community.query`. Não há autenticação como proprietário, nem autorização implícita por cargo humano.
+
+```js
+const { permissions } = await bot.community.permissions(communityUuid);
+if (permissions.includes('members.warning')) {
+  await bot.community.operate(communityUuid, 'members.warning', {
+    user_uuid: memberUuid,
+    message: 'Leia as regras da comunidade.'
+  });
+}
+const page = await bot.community.query(communityUuid, 'members.view', {limit: 20});
+```
+
+Operações disponíveis: members.warning/ban/unban/mute/unmute/tags, posts.pin/feature/unfeature/feature_order/warning/notify, chats.disable/enable/feature/unfeature/notify/warning, messages.delete/warning, categories.create/delete/remove_posts e polls.close. Leitura: members.view e history.view. Para posts.read/disable/enable/review e members.join_requests.read/approve, preserve os métodos específicos já documentados.
+
+As ações de chat restringem-se a chats comunitários públicos não criptografados. Notificações automáticas têm limite adicional de frequência e de destinatários (500 por operação); o bot não pode alterar cargos ou punir membros da liderança. Enquetes compartilhadas no feed global ou com outras comunidades não podem ser encerradas pelo bot. O histórico retornado ao SDK não contém mensagens, evidências ou detalhes privados.
+
+Ainda indisponíveis para bots: posts.create, chats.create_public e messages.view_deleted. Essas opções não podem ser concedidas pelo painel ou pela API. O acesso a mensagens originais removidas e a criação de conteúdo com identidade de bot exigem contratos próprios. A migration 313 mantém as concessões anteriores, separando os códigos de moderação de posts.

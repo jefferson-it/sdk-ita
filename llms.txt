@@ -18,8 +18,8 @@ onCommand(name, (args, ctx) => ...); onMessage(ctx); onMedia(ctx); onReady; onEr
 ctx.message.body é texto ou legenda; ctx.message.media opcional, download() retorna Buffer.
 ctx.reply, ctx.replySticker, ctx.replyAudio respondem à mensagem atual.
 Métodos: me, getDirectChats, getGroups, getCommunities, getStickers, exit(uuid, "community"|"chat"), listMessages, sendMessage, downloadMedia, sendSticker, sendAudio, kickMember, listPosts, community.posts.list, postAction.
-Imagens/GIFs comuns recebidos; envio de figurinha/áudio aceita Buffer, Uint8Array, Base64 puro ou Data URL.
-Não inventar sendImage, saveAsSticker, envio de figurinha por ID, iniciar DM pelo bot, acesso a DMs entre humanos, recebimento de áudio, comandos slash especiais, criação de posts ou outras capacidades não documentadas.
+Imagens/GIFs comuns recebidos; áudio/figurinha recebidos somente com read_extended_media em chat comunitário público. Envio de imagem/figurinha/áudio aceita Buffer, Uint8Array, Base64 puro ou Data URL.
+Métodos sendImage, saveAsSticker e sendStickerById estão no contrato local. Não inventar iniciar DM pelo bot, acesso a DMs entre humanos, comandos slash especiais, criação de posts ou outras capacidades não documentadas.
 Não pedir chave real ou automatizar conta humana; moderação deve respeitar autorização e regras.
 
 Conversas 1:1: o usuário abre o chat pelo ID público; getDirectChats() lista UUIDs autorizados e os métodos de mensagens/eventos existentes funcionam com esses UUIDs. Não acesse DMs humanas nem solicite chaves de usuários.
@@ -29,3 +29,9 @@ ctx.isPrivate: booleano; true em DM 1:1 autorizada, false em outros eventos.
 Figurinhas: PNG/JPEG/WebP/GIF, até 15 MiB, biblioteca deduplicada por bot; video/mp4 (H.264/AAC) de até 10 segundos, mudo por padrão. Versão implantada pode ser anterior ao contrato local.
 
 SDK 0.1.2: sugestões automáticas com onCommand e commandPrefix. ready.commandLease autoriza PUT commands (lease_uuid, prefix, commands até 500); a interface humana usa GET /api/chats/{conversationUUID}/bot-commands. Não inventar métodos de registro adicionais; onCommand já registra. Comandos sugeridos não substituem permissões do handler. Seleção exclusiva: target_bot_uuid no envio humano, filtros no servidor; sem destino, broadcast. bots no GET bot-commands informa active, connected, available.
+
+Paginação explícita: listGroups/listCommunities/listStickers/listDirectChats/listMessages/listPosts com limit e offset; next_offset. ACK/replay negociado por durableEvents, janela de uma hora; onAudio/onSticker exigem concessão adicional. Catálogo público exige opt-in separado.
+
+Admissão comunitária: onJoinRequest(ctx), ctx.request.message, ctx.approve(), listJoinRequests e approveJoinRequest. Privilégios independentes read_join_requests e approve_join_requests, concedidos pelo líder. Sem acesso retroativo, sem rejeição automática, sem alteração de cargos; o código externo de mensagem é definido pelo desenvolvedor.
+
+Privilégios comunitários: bot.community.permissions(cid), bot.community.operate(cid,permission,input), bot.community.query(cid,permission,options). Mesmo catálogo dos cargos personalizados, concessão individual do líder. posts.create, chats.create_public e messages.view_deleted indisponíveis.

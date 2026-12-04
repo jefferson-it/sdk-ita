@@ -95,10 +95,11 @@ A API padrão do SDK é https://apita.jefferson.app.br/api/bot/v1/. Para um back
 | Permissão | Capacidades disponíveis |
 | --- | --- |
 | Ler mensagens (`read_messages`) | Texto humano ao vivo, imagens/GIFs comuns, download e histórico textual limitado. |
-| Enviar mensagens (`send_messages`) | Texto, áudio, figurinhas e respostas. |
+| Receber áudio e figurinhas (`read_extended_media`) | Concessão explícita adicional em chat comunitário público, com leitura habilitada. |
+| Enviar mensagens (`send_messages`) | Texto, imagens, áudio, figurinhas e respostas. |
 | Bot-admin (`bot_admin`) | Remoção de participantes não protegidos. Não implica leitura ou envio. |
 
-Mídia de visualização única nunca é entregue ao bot. Não há autorizações separadas para cada formato de mídia.
+Mídia de visualização única nunca é entregue ao bot. Áudio e figurinhas exigem a nova concessão explícita; não há acesso retroativo. Em 1:1, a permissão adicional ainda não está disponível.
 
 Novas instalações em chats comunitários entram sem permissões operacionais. O anfitrião controla as permissões por chat. O líder controla a autorização de publicações por comunidade; moderar posts é uma autorização adicional. Bot-admin de chat não autoriza publicações.
 
@@ -149,7 +150,7 @@ Client aceita apiKey (obrigatória), baseURL, commandPrefix (padrão !, até 8 c
 - bot.on(type, handler): registro genérico; tipos message, media (derivado no SDK), post.created, post.updated, post.deleted, ready, error.
 - bot.run(): inicia a conexão, retorna void; bot.close(): encerra e cancela reconexões.
 
-Registre handlers antes de run(). Use await dentro de handlers assíncronos. Não responda duas vezes à mesma mídia em onMedia e onCommand. O SDK processa eventos em sequência; handlers longos podem atrasar a fila. O WebSocket é ao vivo, sem ACK, replay durável ou garantia de recuperar eventos durante desconexões. Há uma conexão ativa por bot. Reconexões transitórias usam backoff; 401, 403 ou 409 na abertura interrompem a tentativa. Para substituir intencionalmente outra instância, use replaceConnection: true na criação do Client.
+Registre handlers antes de run(). Use await dentro de handlers assíncronos. Não responda duas vezes à mesma mídia em onMedia e onCommand. O SDK processa eventos em sequência; handlers longos podem atrasar a fila. O SDK negocia ACK e replay limitado ao journal de uma hora por padrão; servidores antigos mantêm entrega ao vivo. Não há garantia de entrega exatamente uma vez. Há uma conexão ativa por bot. Reconexões transitórias usam backoff; 401, 403 ou 409 na abertura interrompem a tentativa. Para substituir intencionalmente outra instância, use replaceConnection: true na criação do Client.
 
 ## 4. Contexto de mensagem
 
@@ -271,7 +272,7 @@ bot.onCommand('logo', async (_, ctx) => {
 });
 ```
 
-Cada figurinha enviada com sucesso é registrada na biblioteca do bot. Conteúdo idêntico é reutilizado por SHA-256 dentro do mesmo bot. getStickers lista a biblioteca; saveAsSticker() e envio por ID ainda não existem. Não existe sendImage() ou sendMedia() público nesta versão. sendSticker envia figurinha, não uma imagem comum.
+Cada figurinha enviada com sucesso é registrada na biblioteca do bot. Conteúdo idêntico é reutilizado por SHA-256 dentro do mesmo bot. getStickers lista a biblioteca; saveAsSticker(bytes) salva sem enviar, sendStickerById(chatUuid, stickerUuid) envia uma entrada ativa própria, e sendImage(chatUuid, bytes) envia imagem comum. Não existe sendMedia() público. sendSticker envia figurinha, não uma imagem comum.
 
 ## 6. Envio de áudio
 
@@ -300,7 +301,7 @@ const posts = await bot.community.posts.list({ communityUuid });
 for (const post of posts.items) console.log(post.title, post.updated_at);
 ```
 
-listMessages retorna até 20 mensagens humanas recentes elegíveis, em ordem decrescente, somente texto (não inclui mídias, bots ou mensagens anteriores à concessão). Pode retornar menos por filtragem. Não existe paginação pública nessa versão. Os itens possuem uuid, sender_uuid, body, sent_at.
+listMessages retorna até 20 mensagens humanas recentes elegíveis, em ordem decrescente, somente texto (não inclui mídias, bots ou mensagens anteriores à concessão). Pode retornar menos por filtragem. Use {limit, offset} e siga next_offset para obter páginas adicionais, inclusive quando uma página estiver vazia por filtragem. Os itens possuem uuid, sender_uuid, body, sent_at.
 
 listPosts(communityUuid, options) e community.posts.list({ communityUuid, signal }) retornam { items, limit: 20 }. Os posts possuem uuid, type, title, summary, body, updated_at e published_at. body é texto extraído, não HTML/rich text original. Apenas publicações visíveis na comunidade autorizada.
 
@@ -495,15 +496,15 @@ Se o bot autentica, mas não recebe mensagens: confirme onReady, chat público c
 | Recurso | Receber | Enviar |
 | --- | --- | --- |
 | Texto | Sim | Sim |
-| Imagem comum/GIF | Sim | Não (use figurinha quando adequado) |
-| Figurinha | Não | Sim |
-| Áudio | Não | Sim |
+| Imagem comum/GIF | Sim | Sim |
+| Figurinha | Com autorização adicional | Sim |
+| Áudio | Com autorização adicional | Sim |
 | Vídeo / arquivos | Não | Não |
 | Visualização única | Não | Não |
 
 ### Como pedir ajuda à IA
 
-Recursos implementados: conexão, texto, comandos, recebimento/download de imagem e GIF, envio de figurinha e áudio, histórico de texto, eventos/listagem de posts, revisão/desabilitação/reabilitação e remoção de participante, conversas 1:1 autorizadas, ctx.isPrivate, inventário e saída de instalações. Recursos não implementados neste contrato: envio de imagem comum, recebimento de áudio e figurinha, envio de vídeo, enquetes via SDK, comentários, menções estruturadas, acesso a DMs entre humanos, grupos privados, iniciar DM pelo bot, histórico de mídia, criação de post, saveAsSticker(), sendSticker() por UUID de figurinha e administração de bots pelo SDK externo. getStickers lista IDs; não significa que o envio por ID esteja implementado.
+Recursos implementados: conexão, texto, comandos, imagem/GIF, áudio e figurinha com as permissões aplicáveis, biblioteca própria de figurinhas, paginação, ACK/replay limitado, eventos de posts, moderação autorizada e conversas 1:1 iniciadas pelos usuários. Não implementados: comentários, demais eventos administrativos de chat/comunidade, acesso a álbuns humanos, histórico de mídia, DMs entre humanos, grupos privados, iniciar DM pelo bot, criar posts ou administrar bots via chave SDK.
 
 Ao auxiliar alguém a criar um bot:
 - Use a referência acima e os tipos index.d.ts; não invente métodos, nomes de eventos ou endpoints. Não reutilize interfaces de Discord, Telegram ou WhatsApp como se fossem do ITA.
@@ -519,3 +520,73 @@ Prompt reutilizável: "Crie um bot para o ITA em Node.js usando somente o contra
 Para um resumo legível por máquinas, consulte [llms.txt do portal](./llms.txt) e os [tipos TypeScript](./index.d.ts).
 
 Documentação HTML: https://ita.jefferson.app.br/developers/bots/ — versão Markdown: https://ita.jefferson.app.br/developers/bots/guide.md. Consulte também os Termos de Uso, Diretrizes Globais e Política de Privacidade do ITA.
+
+## Consolidação do contrato local
+
+- Métodos getGroups/getCommunities/getStickers/getDirectChats continuam retornando arrays; listGroups/listCommunities/listStickers/listDirectChats retornam objetos paginados. Para paginação explícita use limit de 1 a 100 e offset de 0 a 10000; siga next_offset até null. Alterações simultâneas podem deslocar páginas.
+- onAudio e onSticker recebem contextos de mensagem; onMedia também os recebe. Evite registrar respostas duplicadas. O download verifica autorização novamente, mesmo após o evento. Não há acesso a álbuns humanos; getStickers consulta apenas a biblioteca própria.
+- durableEvents: true (padrão) negocia ACK de lote após handlers concluídos. Uma falha no handler não confirma o lote. O journal tem janela de uma hora, e eventos são reavaliados quanto à autorização atual e à data da concessão. O SDK deduplica até 2048 IDs recentes em memória; reinícios podem repetir eventos. Use ctx.eventId e chaves de idempotência estáveis. durableEvents: false mantém modo ao vivo.
+- Distribuição por ID não torna o bot pesquisável por nome. O proprietário precisa ativar também a opção de listagem pública. A instalação continua manual e não concede permissões automaticamente.
+- AbortSignal pode ser passado em opções de operações HTTP.
+
+```js
+const sticker = await bot.saveAsSticker(bytes);
+await bot.sendStickerById(chatUuid, sticker.uuid);
+await bot.sendImage(chatUuid, imageBytes);
+bot.onAudio(async ctx => { const audio = await ctx.message.media.download(); });
+bot.onSticker(async ctx => { await ctx.reply('Figurinha recebida'); });
+const page = await bot.listGroups({ limit: 30, offset: 0 });
+// page.items e page.next_offset
+```
+
+## Bots na admissão de membros
+
+Em Administração da comunidade → Configurações → Bots, o líder pode instalar um bot sem privilégios e conceder separadamente:
+- `read_join_requests`: ler novas solicitações pendentes e suas mensagens.
+- `approve_join_requests`: aprovar pedidos elegíveis. Depende da leitura e é revogado junto dela.
+
+Nenhuma concessão implica leitura de posts, acesso a chats, alteração de cargos ou rejeição de pedidos. Solicitações anteriores à concessão não são exportadas. A API revalida a identidade do bot, a autorização, o estado da solicitação, a elegibilidade do usuário e a classificação etária. A decisão fica registrada com a identidade do bot e o solicitante recebe uma notificação.
+
+Exemplo: o desenvolvedor executa seu próprio bot com a regra de aceitar somente a mensagem exata de um código divulgado para uma comunidade privada. Não confundir este código de mensagem com o sistema nativo de códigos de convite. O ITA não guarda nem valida o código externo.
+
+```js
+const { Client } = require('sdk-ita');
+const bot = new Client({apiKey: process.env.ITA_BOT_API_KEY});
+const community = process.env.ITA_COMMUNITY_UUID;
+const code = process.env.ITA_JOIN_CODE;
+if (!community || !code) throw new Error('Configure a comunidade e o código.');
+
+bot.onJoinRequest(async ctx => {
+  if (ctx.scope.id === community && ctx.request.message.trim() === code) {
+    await ctx.approve();
+  }
+});
+bot.onError(error => console.error(error.code || error.name));
+bot.run();
+```
+
+O evento `community.join_request.created` inclui uuid, user_uuid, community_uuid, message e created_at. `ctx.approve()` utiliza a revisão exata e o identificador do evento como chave idempotente. Não existe garantia de que todos os eventos sejam entregues após uma indisponibilidade prolongada; consulte `listJoinRequests(communityUuid, {limit, offset})` para reconciliar pedidos pendentes, e use `approveJoinRequest(communityUuid, requestUuid, {expectedRevision: request.created_at, idempotencyKey})`. Ao processar páginas e aprovar, comece novamente pelo offset zero para evitar pular itens que saíram da lista.
+
+Rotas Bearer: GET /api/bot/v1/communities/{community}/join-requests e POST /api/bot/v1/communities/{community}/join-requests/{request}/approve. A aprovação exige expected_revision e idempotency_key. Erros: 403 sem permissão; 404 pedido indisponível; 409 revisão conflitante, usuário inelegível ou chave reutilizada incorretamente. O retorno é accepted ou already_applied.
+
+
+## Privilégios comunitários granulares
+
+O líder instala o bot e seleciona individualmente os privilégios usando o mesmo catálogo dos cargos personalizados. O SDK consulta as concessões atuais com `bot.community.permissions(communityUuid)`, executa operações por identificador e consulta membros/histórico por `bot.community.query`. Não há autenticação como proprietário, nem autorização implícita por cargo humano.
+
+```js
+const { permissions } = await bot.community.permissions(communityUuid);
+if (permissions.includes('members.warning')) {
+  await bot.community.operate(communityUuid, 'members.warning', {
+    user_uuid: memberUuid,
+    message: 'Leia as regras da comunidade.'
+  });
+}
+const page = await bot.community.query(communityUuid, 'members.view', {limit: 20});
+```
+
+Operações disponíveis: members.warning/ban/unban/mute/unmute/tags, posts.pin/feature/unfeature/feature_order/warning/notify, chats.disable/enable/feature/unfeature/notify/warning, messages.delete/warning, categories.create/delete/remove_posts e polls.close. Leitura: members.view e history.view. Para posts.read/disable/enable/review e members.join_requests.read/approve, preserve os métodos específicos já documentados.
+
+As ações de chat restringem-se a chats comunitários públicos não criptografados. Notificações automáticas têm limite adicional de frequência e de destinatários (500 por operação); o bot não pode alterar cargos ou punir membros da liderança. Enquetes compartilhadas no feed global ou com outras comunidades não podem ser encerradas pelo bot. O histórico retornado ao SDK não contém mensagens, evidências ou detalhes privados.
+
+Ainda indisponíveis para bots: posts.create, chats.create_public e messages.view_deleted. Essas opções não podem ser concedidas pelo painel ou pela API. O acesso a mensagens originais removidas e a criação de conteúdo com identidade de bot exigem contratos próprios. A migration 313 mantém as concessões anteriores, separando os códigos de moderação de posts.
