@@ -590,3 +590,7 @@ Operações disponíveis: members.warning/ban/unban/mute/unmute/tags, posts.pin/
 As ações de chat restringem-se a chats comunitários públicos não criptografados. Notificações automáticas têm limite adicional de frequência e de destinatários (500 por operação); o bot não pode alterar cargos ou punir membros da liderança. Enquetes compartilhadas no feed global ou com outras comunidades não podem ser encerradas pelo bot. O histórico retornado ao SDK não contém mensagens, evidências ou detalhes privados.
 
 Ainda indisponíveis para bots: posts.create, chats.create_public e messages.view_deleted. Essas opções não podem ser concedidas pelo painel ou pela API. O acesso a mensagens originais removidas e a criação de conteúdo com identidade de bot exigem contratos próprios. A migration 313 mantém as concessões anteriores, separando os códigos de moderação de posts.
+
+### Modo lento de chat
+
+Envios de texto e mídia podem receber HTTP 429 com `BotError.code === "CHAT_SLOW_MODE_LIMIT"`, `scope` (individual, collective ou both), `retryAfterMs` e `retryAfter` (cabeçalho em segundos). A tentativa é recusada sem consumir cota. Não reenvie em laço automático; respeite o prazo e a mesma chave de idempotência caso retente o envio. Bots não recebem isenção por padrão.

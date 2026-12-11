@@ -11,7 +11,7 @@ export interface BotExitResult { removed:boolean; chats_removed:number }
 export interface RequestOptions { signal?: AbortSignal }
 export interface PageOptions extends RequestOptions { limit?: number; offset?: number }
 export interface ClientOptions { apiKey: string; baseURL?: string; fetch?: typeof globalThis.fetch; commandPrefix?: string; replaceConnection?: boolean; durableEvents?: boolean }
-export class BotError extends Error { code: string; statusCode: number; retryAfter?: string; constructor(message: string, code: string, statusCode: number); }
+export class BotError extends Error { code: string; statusCode: number; retryAfter?: string; retryAfterMs?: number; scope?: 'individual'|'collective'|'both'; constructor(message: string, code: string, statusCode: number); }
 export interface EventContext<T=unknown> { eventId: string; scope:{kind:'chat'|'community';id:string}; payload:T; occurredAt:string; readonly isPrivate:boolean }
 export interface BotMedia { uuid:string; kind:'image'|'gif'|'audio'|'sticker'; duration_ms?:number; mime_type:string; width?:number; height?:number; byte_size:number; caption?:string; download(options?:RequestOptions):Promise<Buffer> }
 export interface BotMessage { uuid:string;conversation_uuid:string;sender_uuid:string;body:string;sent_at:string;is_private?:boolean;reply_to_uuid?:string|null;media?:BotMedia }

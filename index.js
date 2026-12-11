@@ -67,6 +67,10 @@ class Client {
       const error = new BotError(typeof body?.error === 'string' ? body.error : 'Erro da API', typeof body?.code === 'string' ? body.code : 'api_error', res.status);
       const retryAfter = res.headers?.get('retry-after');
       if (retryAfter) error.retryAfter = retryAfter;
+      if (error.code === 'CHAT_SLOW_MODE_LIMIT') {
+        if (Number.isSafeInteger(body?.retryAfterMs) && body.retryAfterMs > 0) error.retryAfterMs = body.retryAfterMs;
+        if (['individual','collective','both'].includes(body?.scope)) error.scope = body.scope;
+      }
       throw error;
     }
     return body;
