@@ -1,6 +1,6 @@
 {
   "name": "sdk-ita",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "SDK do ITA para bots externos: comandos, mensagens, mídias, WebSocket e moderação autorizada.",
   "main": "index.js",
   "scripts": {
@@ -30,7 +30,7 @@
     "@types/node": "^18.19.130",
     "ws": "^8.23.1"
   },
-  "homepage": "https://ita.jefferson.app.br/developers/bots/",
+  "homepage": "https://itaapps.tech/developers/bots/",
   "exports": {
     ".": {
       "types": "./index.d.ts",

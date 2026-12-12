@@ -1,5 +1,5 @@
 const { randomUUID } = require('node:crypto');
-const base = 'https://apita.jefferson.app.br/api/bot/v1/';
+const base = 'https://api.itaapps.tech/api/bot/v1/';
 const chat = process.env.ITA_CHAT_UUID;
 const key = process.env.ITA_BOT_API_KEY;
 

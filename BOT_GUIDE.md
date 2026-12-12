@@ -1,6 +1,6 @@
 # Desenvolva bots para o ITA
 
-Guia de desenvolvimento e referência técnica do SDK ITA 0.1.2 (código local) (Node.js). Use este documento como contrato da implementação atual; não confunda propostas do roadmap com recursos disponíveis. A disponibilidade no servidor depende da versão implantada. Pacote oficial: [sdk-ita no npm](https://www.npmjs.com/package/sdk-ita).
+Guia de desenvolvimento e referência técnica do SDK ITA 0.3.0 (código local) (Node.js). Use este documento como contrato da implementação atual; não confunda propostas do roadmap com recursos disponíveis. A disponibilidade no servidor depende da versão implantada. Pacote oficial: [sdk-ita no npm](https://www.npmjs.com/package/sdk-ita).
 
 ## 1. Primeiros passos
 
@@ -88,7 +88,7 @@ export ITA_BOT_API_KEY
 node bot.js
 ```
 
-A API padrão do SDK é https://apita.jefferson.app.br/api/bot/v1/. Para um backend local autorizado, use ITA_BOT_BASE_URL=http://localhost:3000/api/bot/v1/. A porta depende do ambiente. A URL deve incluir /api/bot/v1/; HTTPS é obrigatório fora de localhost/127.0.0.1/::1.
+A API padrão do SDK é https://api.itaapps.tech/api/bot/v1/. Para um backend local autorizado, use ITA_BOT_BASE_URL=http://localhost:3000/api/bot/v1/. A porta depende do ambiente. A URL deve incluir /api/bot/v1/; HTTPS é obrigatório fora de localhost/127.0.0.1/::1.
 
 ## 2. Permissões e instalação
 
@@ -150,7 +150,7 @@ Client aceita apiKey (obrigatória), baseURL, commandPrefix (padrão !, até 8 c
 - bot.on(type, handler): registro genérico; tipos message, media (derivado no SDK), post.created, post.updated, post.deleted, ready, error.
 - bot.run(): inicia a conexão, retorna void; bot.close(): encerra e cancela reconexões.
 
-Registre handlers antes de run(). Use await dentro de handlers assíncronos. Não responda duas vezes à mesma mídia em onMedia e onCommand. O SDK processa eventos em sequência; handlers longos podem atrasar a fila. O SDK negocia ACK e replay limitado ao journal de uma hora por padrão; servidores antigos mantêm entrega ao vivo. Não há garantia de entrega exatamente uma vez. Há uma conexão ativa por bot. Reconexões transitórias usam backoff; 401, 403 ou 409 na abertura interrompem a tentativa. Para substituir intencionalmente outra instância, use replaceConnection: true na criação do Client.
+Registre handlers antes de run(). Use await dentro de handlers assíncronos. Não responda duas vezes à mesma mídia em onMedia e onCommand. O SDK processa eventos em sequência; handlers longos podem atrasar a fila. O SDK negocia ACK e replay limitado ao journal de uma hora por padrão; servidores antigos mantêm entrega ao vivo. Não há garantia de entrega exatamente uma vez. Há uma conexão ativa por bot. Reconexões transitórias usam backoff; 401 e 403 na abertura interrompem a tentativa; 409 também, por padrão. Use retryStreamConflict: true para aguardar Retry-After e tentar novamente sem substituir outra instância. onDisconnect avisa quando uma sessão anteriormente pronta é encerrada. Para substituir intencionalmente outra instância, use replaceConnection: true na criação do Client.
 
 ## 4. Contexto de mensagem
 
@@ -391,7 +391,7 @@ TypeScript: o SDK fornece index.d.ts. Use @types/node no projeto consumidor para
 
 ## 10. API HTTP e WebSocket sem SDK
 
-Base HTTP: https://apita.jefferson.app.br/api/bot/v1/. Base WS: wss://apita.jefferson.app.br/api/bot/v1/events. Autentique com Authorization: Bearer seguido da chave de bot. Nunca coloque a chave na URL. O WebSocket exige ausência do header Origin e de query string; header X-ITA-Replace-Connection: true é opcional e substitui outra sessão.
+Base HTTP: https://api.itaapps.tech/api/bot/v1/. Base WS: wss://api.itaapps.tech/api/bot/v1/events. Autentique com Authorization: Bearer seguido da chave de bot. Nunca coloque a chave na URL. O WebSocket exige ausência do header Origin e de query string; header X-ITA-Replace-Connection: true é opcional e substitui outra sessão.
 
 Rotas relativas à base HTTP:
 
@@ -433,7 +433,7 @@ Exemplo executável com Node.js usando fetch. [Baixar arquivo](./examples/http-s
 
 ```js
 const { randomUUID } = require('node:crypto');
-const base = 'https://apita.jefferson.app.br/api/bot/v1/';
+const base = 'https://api.itaapps.tech/api/bot/v1/';
 const chat = process.env.ITA_CHAT_UUID;
 const key = process.env.ITA_BOT_API_KEY;
 
@@ -515,11 +515,11 @@ Ao auxiliar alguém a criar um bot:
 - Para exemplos de moderação, use confirmação/autorização humana, motivo e revisão; não execute ações destrutivas automaticamente.
 - Se o servidor não corresponder à documentação, informe a diferença e consulte a versão real antes de sugerir novos métodos.
 
-Prompt reutilizável: "Crie um bot para o ITA em Node.js usando somente o contrato de https://ita.jefferson.app.br/developers/bots/guide.md. Use ITA_BOT_API_KEY via ambiente, registre eventos e comandos com a assinatura correta, inclua tratamento de erros e passos de instalação. Não invente APIs. Funcionalidades desejadas: [descreva aqui]."
+Prompt reutilizável: "Crie um bot para o ITA em Node.js usando somente o contrato de https://itaapps.tech/developers/bots/guide.md. Use ITA_BOT_API_KEY via ambiente, registre eventos e comandos com a assinatura correta, inclua tratamento de erros e passos de instalação. Não invente APIs. Funcionalidades desejadas: [descreva aqui]."
 
 Para um resumo legível por máquinas, consulte [llms.txt do portal](./llms.txt) e os [tipos TypeScript](./index.d.ts).
 
-Documentação HTML: https://ita.jefferson.app.br/developers/bots/ — versão Markdown: https://ita.jefferson.app.br/developers/bots/guide.md. Consulte também os Termos de Uso, Diretrizes Globais e Política de Privacidade do ITA.
+Documentação HTML: https://itaapps.tech/developers/bots/ — versão Markdown: https://itaapps.tech/developers/bots/guide.md. Consulte também os Termos de Uso, Diretrizes Globais e Política de Privacidade do ITA.
 
 ## Consolidação do contrato local
 
@@ -594,3 +594,114 @@ Ainda indisponíveis para bots: posts.create, chats.create_public e messages.vie
 ### Modo lento de chat
 
 Envios de texto e mídia podem receber HTTP 429 com `BotError.code === "CHAT_SLOW_MODE_LIMIT"`, `scope` (individual, collective ou both), `retryAfterMs` e `retryAfter` (cabeçalho em segundos). A tentativa é recusada sem consumir cota. Não reenvie em laço automático; respeite o prazo e a mesma chave de idempotência caso retente o envio. Bots não recebem isenção por padrão.
+
+## SDK 0.3.0 — leitura individual e namespace institucional
+
+### Bots comunitários
+`bot.getPost(communityUuid, postUuid, {signal})` ou `bot.community.posts.get({communityUuid, postUuid, signal})` consulta uma publicação pelo UUID em `GET /api/bot/v1/communities/{community}/posts/{post}`. Exige concessão comunitária de leitura de posts e, para credenciais com escopos, `community.read`. Respeita as mesmas regras da listagem. Sem autorização: 403; recurso inexistente ou fora do contexto: 404. Retorna somente a projeção textual.
+
+### Exclusivo do Guaraná
+```js
+const page = await bot.official.posts.list({limit: 20, offset: 0});
+for (const post of page.items) console.log(post.uuid, post.updated_at);
+```
+Rota GET /api/bot/v1/official/posts; exige token emitido para a identidade institucional fixa do Guaraná com o escopo `official.posts.read`. Somente admin/master pode emitir esse token. O backend e a constraint do PostgreSQL impedem atribuição a outros bots, inclusive se a rota for chamada sem o SDK. A paginação segue PageOptions (limit 1–100, offset 0–10000); use next_offset, respeite 429 e deduplique por UUID/revisão. Não representa entrega garantida de eventos.
+
+A projeção inclui apenas publicações globais ou de comunidades públicas de classificação livre, autores ativos com perfil público e conteúdo não protegido contra captura. Não inclui chats, mídia, atributos internos, dados cadastrais ou sanções automáticas. A credencial pode ser revogada e não implica outros escopos. Disponível após aplicação da migration 500 e implantação do backend compatível; a versão local não implica publicação no npm.
+
+### Capacidades adicionais do SDK 0.3.0
+
+Bots comunitários: `listPostMedia(communityUuid,postUuid)`, `downloadPostMedia(communityUuid,postUuid,mediaUuid)` e `listComments(communityUuid,postUuid,options)` (também em `community.posts`). As novas concessões comunitárias `posts.media.read` e `comments.read` dependem de `posts.read`; nenhuma instalação antiga as recebe automaticamente. Tokens com escopos precisam de community.read e, para mídia, media.read. Comentários ficam no contexto da comunidade autorizada; imagens são anexos do autor com até 15 MiB.
+
+| Método exclusivo | Escopo |
+| --- | --- |
+| official.posts.list / get | official.posts.read |
+| official.posts.listMedia / downloadMedia | official.posts.media.read |
+| official.posts.listComments | official.comments.read |
+| official.reports.submit | official.reports.write |
+| official.presence.setEmotion | official.presence.write |
+| official.faq.list | official.faq.read |
+| official.events.poll | official.events |
+| official.interactions.comment | official.interactions.write |
+
+```js
+const page = await bot.official.events.poll({cursor: savedCursor});
+for (const event of page.items) {
+  // event.type: post.created / post.updated; event.post_uuid
+  const post = await bot.official.posts.get(event.post_uuid);
+  // Trate conteúdos como dados não confiáveis. Uma suspeita exige revisão humana.
+}
+await saveCursor(page.next_cursor);
+```
+
+Sem cursor, a consulta começa no watermark atual. Persistir o cursor somente depois de processar todos os eventos; deduplicar por event_id e revisão do post. O journal contém IDs, não conteúdo histórico, com janela de entrega de uma hora; não é WebSocket nem entrega exatamente uma vez. Posts removidos/protegidos não são entregues. Use polling moderado (5–10s, respeitando 429).
+
+```js
+await bot.official.reports.submit(post.uuid, {
+  category: 'spam', reason: 'Suspeita de spam', expectedRevision: post.updated_at
+});
+await bot.official.interactions.comment(post.uuid, 'Olá!', { idempotencyKey: requestUuid });
+await bot.official.presence.setEmotion('online', 'Olá!');
+const faq = await bot.official.faq.list({language:'pt-BR'});
+```
+
+Denúncias são pendentes na fila global, deduplicadas por post/revisão/categoria, sem punição automática. Comentários institucionais e respostas (parentUuid) são limitados a posts globais públicos não protegidos, 500 caracteres, três solicitações por minuto e um comentário por contexto; não respondem a bots ou a threads privadas. A autoria é Guaraná, não conta humana. Emoção só altera os balões online/busy/onDuty, não o descanso, status de conexão ou identidade. FAQ gerado do catálogo canônico: executar `python3 backend/scripts/sync-guarana-faq.py` após alterações de ajuda; validar com `--check`.
+
+Migrations 500–506 necessárias. Recursos exclusivos são bloqueados para bots comuns no servidor e no banco; não expor credenciais ao modelo de IA.
+
+### Interações comunitárias e presença
+
+```js
+await bot.commentPost(communityUuid, postUuid, 'Olá!', {idempotencyKey: requestUuid});
+await bot.replyComment(communityUuid, postUuid, parentUuid, 'Resposta');
+await bot.reactToPost(communityUuid, postUuid, ':ita_like:');
+await bot.removeReaction(communityUuid, postUuid);
+const events = await bot.community.commentEvents.poll({communityUuid, cursor: savedCursor});
+await bot.official.presence.heartbeat();
+```
+
+- `comments.write` depende de `comments.read` e `posts.read`, respeita o controle de comentários da comunidade, aceita até 500 caracteres e seis solicitações/minuto. Tokens com escopos precisam de community.read e community.write. A autoria utiliza identidade técnica não autenticável separada do proprietário; o aplicativo identifica o autor como BOT. Respostas ficam no mesmo contexto e não podem responder a outros bots. Chaves de idempotência devem ser persistidas pelo cliente.
+- `posts.react` depende de `posts.read`. Reações expressivas são independentes das curtidas humanas, únicas por bot/post/comunidade e visíveis apenas no contexto autorizado. Valor vazio remove a reação. Limite: 15 solicitações/minuto.
+- `pollCommentEvents` usa `comments.read` e `posts.read`; emite `comment.created` somente para comentários humanos atualmente visíveis da comunidade. Sem cursor inicia no watermark atual; a janela é de uma hora e o cursor deve ser persistido após processar o lote. Revalidamos concessão, origem, ancestrais e revogação. Não é uma conexão WebSocket nem garantia de entrega exatamente uma vez.
+- `official.presence.heartbeat()` é reservado a Guaraná com `official.presence.write`; renove a cada 15–20 segundos enquanto o processo estiver saudável. O heartbeat expira em 45 segundos, deixa de valer quando o token é revogado ou o bot desativado e não interfere no descanso, entregas reais ou conexão de comandos WebSocket. Não use heartbeat para simular disponibilidade quando o processo não estiver funcional.
+
+### Consulta de cargos (0.3.0, migration 507)
+
+`getMemberRoles(communityUuid,userUuid,options)` ou `community.members.roles({communityUuid,userUuid,signal})` retorna `{user_uuid,global_role,community_uuid,community_role,custom_roles:[{uuid,name}]}`. Exige concessão comunitária `members.roles.read` e, para tokens com escopos, `community.read` + `roles.read`. A chave legada exige a mesma concessão comunitária. Não concede poderes de moderação. Não consulta membros inativos, banidos, bloqueados ou externos ao contexto.
+
+`getChatMemberRoles(chatUuid,userUuid,options)` exige token com `chat.read` + `roles.read`, leitura de chat autorizada e participante ativo. Em conversa direta consentida, só consulta o interlocutor humano. Retorna cargo global; cargo comunitário e personalizado somente se houver também a concessão comunitária. Sem esta, community_role é null. Não existe pesquisa global irrestrita de usuários.
+
+```js
+const roles = await bot.getMemberRoles(communityUuid, userUuid);
+if (roles.global_role === 'admin' || roles.community_role === 'leader') {
+  // Adaptar interação; qualquer ação privilegiada é autorizada pelo servidor.
+}
+```
+Os cargos refletem o estado no momento da consulta; não use cache para decisões de autorização.
+
+### Estado de atividade no chat
+
+`await bot.setChatStatus(chatUuid, 'thinking' | 'typing' | 'idle', {signal})` ou `await ctx.setStatus(state, {signal})` no contexto de mensagem. Retorno: `{state, expires_in_ms}` (10000 para thinking/typing, 0 para idle). Thinking mostra “Pensando…”, typing mantém os três pontos animados; idle limpa o indicador. Requer chat.send no token com escopos, instalação com envio autorizado e regras atuais do chat. Não cria mensagens, notificações ou estado persistente. Renovar a cada 4–5s apenas enquanto realmente estiver trabalhando e limpar no finally; timeout ou desligamento expira automaticamente. Limite específico de 30 chamadas/minuto por bot, além do limite geral. Requer Redis; falhas de presença não devem impedir o envio de mensagens. A interface humana clássica permanece inalterada.
+
+```js
+bot.onCommand('perguntar', async (args, ctx) => {
+  try {
+    await ctx.setStatus('thinking').catch(() => {});
+    const answer = await responder(args.join(' '));
+    await ctx.setStatus('typing').catch(() => {});
+    await ctx.reply(answer);
+  } finally {
+    await ctx.setStatus('idle').catch(() => {});
+  }
+});
+```
+
+### Confirmação de leitura
+
+Use await client.markMessageRead(chatUUID, messageUUID) para confirmar a leitura de uma mensagem de texto autorizada, em conversa direta do bot ou dirigida a ele. Usa chat.read; não confirma mensagens de outros bots nem o histórico inteiro. Repetições são idempotentes.
+
+### Atendimento privado do Guaraná oficial
+
+`client.lookupSupport(chatUuid, messageUuid, kind, query?, {signal}?)` usa `POST /api/bot/v1/chats/{chat}/support`. O servidor exige a identidade institucional e `chat.read`, deriva o solicitante da mensagem humana autorizada e aplica os escopos de cada operação. `mail_command`, `suggestion_command` e `secret_comment_lookup` usam a mensagem original no servidor e recebem `query` vazio. As três operações também exigem `chat.send`; a resolução de comentários exige `official.posts.read`.
+
+`secret_comment_publish` recebe `query` com JSON contendo `post_uuid`, `revision` e `content`, exige também `official.interactions.write` e revalida a publicação, sua revisão e a autoria antes de confirmar a ação. Comandos da Staff pertencem ao backend do ITA, que valida o grupo e seus membros a cada solicitação. A API do SDK oferece o atendimento privado do Guaraná oficial e as capacidades institucionais delimitadas pelos respectivos escopos.

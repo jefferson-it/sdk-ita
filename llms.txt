@@ -1,14 +1,14 @@
-# ITA Developers — Bot API v1 / SDK 0.1.2 (código local)
+# ITA Developers — Bot API v1 / SDK 0.3.0 (código local)
 
 > Contrato implementado para bots externos. Consulte o guia completo e os tipos, não o roadmap.
 
-- [Guia completo](https://ita.jefferson.app.br/developers/bots/guide.md)
-- [Tipos TypeScript](https://ita.jefferson.app.br/developers/bots/index.d.ts)
-- [Exemplo Node.js com SDK](https://ita.jefferson.app.br/developers/bots/examples/ping.js)
-- [Exemplo HTTP sem SDK](https://ita.jefferson.app.br/developers/bots/examples/http-send.js)
+- [Guia completo](https://itaapps.tech/developers/bots/guide.md)
+- [Tipos TypeScript](https://itaapps.tech/developers/bots/index.d.ts)
+- [Exemplo Node.js com SDK](https://itaapps.tech/developers/bots/examples/ping.js)
+- [Exemplo HTTP sem SDK](https://itaapps.tech/developers/bots/examples/http-send.js)
 
-Base: https://apita.jefferson.app.br/api/bot/v1/
-Eventos: wss://apita.jefferson.app.br/api/bot/v1/events
+Base: https://api.itaapps.tech/api/bot/v1/
+Eventos: wss://api.itaapps.tech/api/bot/v1/events
 Autenticação: Authorization: Bearer; chave via ITA_BOT_API_KEY, nunca URL.
 SDK: CommonJS Node.js 18+, pacote oficial https://www.npmjs.com/package/sdk-ita; instalação: npm install sdk-ita.
 Chat: comunitário público com instalação e concessão explícita, ou 1:1 iniciado pelo usuário e autorizado.
@@ -35,3 +35,7 @@ Paginação explícita: listGroups/listCommunities/listStickers/listDirectChats/
 Admissão comunitária: onJoinRequest(ctx), ctx.request.message, ctx.approve(), listJoinRequests e approveJoinRequest. Privilégios independentes read_join_requests e approve_join_requests, concedidos pelo líder. Sem acesso retroativo, sem rejeição automática, sem alteração de cargos; o código externo de mensagem é definido pelo desenvolvedor.
 
 Privilégios comunitários: bot.community.permissions(cid), bot.community.operate(cid,permission,input), bot.community.query(cid,permission,options). Mesmo catálogo dos cargos personalizados, concessão individual do líder. posts.create, chats.create_public e messages.view_deleted indisponíveis.
+
+SDK 0.3.0: getMemberRoles(communityUuid,userUuid), community.members.roles({communityUuid,userUuid}) e getChatMemberRoles(chatUuid,userUuid). Permissões: members.roles.read (comunidade), roles.read + community.read ou chat.read (token). Retorno: global_role, community_role (nullable), custom_roles. Apenas membros/participantes ativos e autorizados; não confundir consulta de cargo com autorização de ação. A API valida toda ação no servidor. Migration 507.
+
+Chat: bot.setChatStatus(chatUuid, state, options?) / ctx.setStatus(state, options?). States thinking, typing, idle. Scope chat.send + envio autorizado; TTL 10s, renovar 4–5s, limpar em finally. Redis obrigatório; indicador efêmero, não é mensagem.
